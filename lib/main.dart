@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/website_checker.dart';
@@ -9,6 +10,7 @@ import 'screens/report_scam.dart';
 import 'screens/reports_screen.dart';
 import 'screens/admin_dashboard.dart';
 import 'screens/login_screen.dart';
+import 'screens/reset_password_screen.dart';
 import 'screens/my_reports.dart';
 import 'screens/statistics_screen.dart';
 import 'screens/location_statistics_screen.dart';
@@ -17,7 +19,26 @@ import 'screens/scam_alerts_screen.dart';
 import 'screens/report_details.dart';
 import 'services/api_service.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  const supabasePublishableKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+  );
+
+  if (supabaseUrl.isEmpty || supabasePublishableKey.isEmpty) {
+    throw StateError(
+      'Missing Supabase configuration. '
+      'Provide SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.',
+    );
+  }
+
+  await Supabase.initialize(
+    url: supabaseUrl,
+    publishableKey: supabasePublishableKey,
+  );
+
   runApp(const ScamShieldApp());
 }
 
@@ -35,52 +56,78 @@ class ScamShieldApp extends StatefulWidget {
 class _ScamShieldAppState extends State<ScamShieldApp> {
   bool _isLoading = true;
 
-  int? _userId;
+  String? _userId;
 
   String _userRole = 'user';
+  StreamSubscription<AuthState>? _authSubscription;
 
   @override
   void initState() {
     super.initState();
     _checkLoginSession();
+
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (data) {
+        if (data.event == AuthChangeEvent.passwordRecovery) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    ResetPasswordScreen(email: data.session?.user.email ?? ''),
+              ),
+            );
+          });
+        }
+      },
+      onError: (error, stackTrace) {
+        debugPrint('Auth state listener error: $error');
+      },
+    );
   }
 
   Future<void> _checkLoginSession() async {
-    final prefs = await SharedPreferences.getInstance();
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
 
-    await ApiService.restoreAuthToken();
-
-    final int? savedUserId = prefs.getInt('user_id');
-
-    final String savedRole =
-        prefs.getString('user_role') ?? 'user';
-
-    if (savedUserId != null &&
-        (ApiService.authToken == null ||
-            ApiService.authToken!.isEmpty)) {
-      await prefs.remove('user_id');
-      await prefs.remove('user_role');
-      await prefs.remove('user_name');
-      await prefs.remove('user_email');
-
+    if (user == null) {
       if (!mounted) return;
-
       setState(() {
         _userId = null;
         _userRole = 'user';
         _isLoading = false;
       });
-
       return;
+    }
+
+    var role = 'user';
+
+    try {
+      final profile = await client
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+
+      role = profile?['role']?.toString() ?? 'user';
+    } catch (e) {
+      debugPrint('Profile lookup failed: $e');
     }
 
     if (!mounted) return;
 
     setState(() {
-      _userId = savedUserId;
-      _userRole = savedRole;
+      _userId = user.id;
+      _userRole = role;
       _isLoading = false;
     });
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
   }
 
   @override
@@ -96,22 +143,14 @@ class _ScamShieldAppState extends State<ScamShieldApp> {
           seedColor: primaryBlue,
           brightness: Brightness.light,
         ),
-        scaffoldBackgroundColor:
-            const Color(0xFFF6F8FC),
+        scaffoldBackgroundColor: const Color(0xFFF6F8FC),
         fontFamily: 'Roboto',
       ),
       home: _isLoading
-          ? const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(),
-              ),
-            )
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : _userId != null
-              ? HomePage(
-                  userId: _userId!,
-                  userRole: _userRole,
-                )
-              : const LoginScreen(),
+          ? HomePage(userId: _userId!, userRole: _userRole)
+          : const LoginScreen(),
     );
   }
 }
@@ -121,15 +160,11 @@ class _ScamShieldAppState extends State<ScamShieldApp> {
 // ============================================================
 
 class HomePage extends StatefulWidget {
-  final int userId;
+  final String userId;
 
   final String userRole;
 
-  const HomePage({
-    super.key,
-    required this.userId,
-    this.userRole = 'user',
-  });
+  const HomePage({super.key, required this.userId, this.userRole = 'user'});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -148,12 +183,9 @@ class _HomePageState extends State<HomePage> {
 
     _loadAlerts();
 
-    _alertTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (timer) {
-        _checkForNewAlerts();
-      },
-    );
+    _alertTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
+      _checkForNewAlerts();
+    });
   }
 
   // ==========================================================
@@ -163,17 +195,18 @@ class _HomePageState extends State<HomePage> {
   void _loadAlerts() {
     _alertsFuture = ApiService.getLatestAlerts();
 
-    _alertsFuture.then((alerts) {
-      if (!mounted) return;
+    _alertsFuture
+        .then((alerts) {
+          if (!mounted) return;
 
-      _calculateUnreadAlerts(alerts);
-    }).catchError((error) {});
+          _calculateUnreadAlerts(alerts);
+        })
+        .catchError((error) {});
   }
 
   Future<void> _checkForNewAlerts() async {
     try {
-      final alerts =
-          await ApiService.getLatestAlerts();
+      final alerts = await ApiService.getLatestAlerts();
 
       if (!mounted) return;
 
@@ -185,26 +218,17 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {}
   }
 
-  Future<void> _calculateUnreadAlerts(
-    List<dynamic> alerts,
-  ) async {
-    final prefs =
-        await SharedPreferences.getInstance();
+  Future<void> _calculateUnreadAlerts(List<dynamic> alerts) async {
+    final prefs = await SharedPreferences.getInstance();
 
-    final int lastSeenId =
-        prefs.getInt('last_seen_alert_id') ?? 0;
+    final int lastSeenId = prefs.getInt('last_seen_alert_id') ?? 0;
 
     int unread = 0;
 
     for (final item in alerts) {
-      final Map<String, dynamic> alert =
-          Map<String, dynamic>.from(item);
+      final Map<String, dynamic> alert = Map<String, dynamic>.from(item);
 
-      final int alertId =
-          int.tryParse(
-                alert['id']?.toString() ?? '0',
-              ) ??
-              0;
+      final int alertId = int.tryParse(alert['id']?.toString() ?? '0') ?? 0;
 
       if (alertId > lastSeenId) {
         unread++;
@@ -221,10 +245,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openAlerts() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) =>
-            const ScamAlertsScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const ScamAlertsScreen()),
     );
 
     await _markAlertsAsSeen();
@@ -247,14 +268,9 @@ class _HomePageState extends State<HomePage> {
       int highestId = 0;
 
       for (final item in alerts) {
-        final Map<String, dynamic> alert =
-            Map<String, dynamic>.from(item);
+        final Map<String, dynamic> alert = Map<String, dynamic>.from(item);
 
-        final int alertId =
-            int.tryParse(
-                  alert['id']?.toString() ?? '0',
-                ) ??
-                0;
+        final int alertId = int.tryParse(alert['id']?.toString() ?? '0') ?? 0;
 
         if (alertId > highestId) {
           highestId = alertId;
@@ -262,13 +278,9 @@ class _HomePageState extends State<HomePage> {
       }
 
       if (highestId > 0) {
-        final prefs =
-            await SharedPreferences.getInstance();
+        final prefs = await SharedPreferences.getInstance();
 
-        await prefs.setInt(
-          'last_seen_alert_id',
-          highestId,
-        );
+        await prefs.setInt('last_seen_alert_id', highestId);
       }
 
       if (!mounted) return;
@@ -284,15 +296,12 @@ class _HomePageState extends State<HomePage> {
   // ==========================================================
 
   Future<void> _logout() async {
-    final bool? shouldLogout =
-        await showDialog<bool>(
+    final bool? shouldLogout = await showDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
           title: const Text('Logout'),
-          content: const Text(
-            'Are you sure you want to logout?',
-          ),
+          content: const Text('Are you sure you want to logout?'),
           actions: [
             TextButton(
               onPressed: () {
@@ -315,10 +324,9 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    await ApiService.logout();
+    await Supabase.instance.client.auth.signOut();
 
-    final prefs =
-        await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance();
 
     await prefs.remove('user_id');
     await prefs.remove('user_role');
@@ -330,10 +338,7 @@ class _HomePageState extends State<HomePage> {
 
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(
-        builder: (context) =>
-            const LoginScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const LoginScreen()),
       (route) => false,
     );
   }
@@ -344,8 +349,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isAdmin =
-        widget.userRole.toLowerCase() == 'admin';
+    final bool isAdmin = widget.userRole.toLowerCase() == 'admin';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF1F5FB),
@@ -365,17 +369,12 @@ class _HomePageState extends State<HomePage> {
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF0F3CC9),
-                    Color(0xFF4F8DF7),
-                  ],
+                  colors: [Color(0xFF0F3CC9), Color(0xFF4F8DF7)],
                 ),
-                borderRadius:
-                    BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(15),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF2563EB)
-                        .withValues(alpha: 0.20),
+                    color: const Color(0xFF2563EB).withValues(alpha: 0.20),
                     blurRadius: 12,
                     offset: const Offset(0, 5),
                   ),
@@ -389,10 +388,8 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(width: 12),
             const Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
-              mainAxisAlignment:
-                  MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
                   'ScamShield',
@@ -418,8 +415,7 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           Padding(
-            padding:
-                const EdgeInsets.only(right: 4),
+            padding: const EdgeInsets.only(right: 4),
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -428,15 +424,11 @@ class _HomePageState extends State<HomePage> {
                   height: 44,
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius:
-                        BorderRadius.circular(14),
-                    border: Border.all(
-                      color: const Color(0xFFE1E8F5),
-                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE1E8F5)),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF172033)
-                            .withValues(alpha: 0.04),
+                        color: const Color(0xFF172033).withValues(alpha: 0.04),
                         blurRadius: 10,
                         offset: const Offset(0, 4),
                       ),
@@ -458,37 +450,29 @@ class _HomePageState extends State<HomePage> {
                     right: -2,
                     top: -3,
                     child: Container(
-                      constraints:
-                          const BoxConstraints(
+                      constraints: const BoxConstraints(
                         minWidth: 19,
                         minHeight: 19,
                       ),
-                      padding:
-                          const EdgeInsets.symmetric(
+                      padding: const EdgeInsets.symmetric(
                         horizontal: 4,
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color:
-                            const Color(0xFFDC2626),
+                        color: const Color(0xFFDC2626),
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color:
-                              const Color(0xFFF6F8FC),
+                          color: const Color(0xFFF6F8FC),
                           width: 2,
                         ),
                       ),
                       child: Text(
-                        _unreadCount > 9
-                            ? '9+'
-                            : '$_unreadCount',
-                        textAlign:
-                            TextAlign.center,
+                        _unreadCount > 9 ? '9+' : '$_unreadCount',
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 8,
-                          fontWeight:
-                              FontWeight.w900,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                     ),
@@ -498,22 +482,17 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(width: 6),
           Padding(
-            padding:
-                const EdgeInsets.only(right: 14),
+            padding: const EdgeInsets.only(right: 14),
             child: Container(
               width: 44,
               height: 44,
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius:
-                    BorderRadius.circular(14),
-                border: Border.all(
-                  color: const Color(0xFFE1E8F5),
-                ),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE1E8F5)),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF172033)
-                        .withValues(alpha: 0.04),
+                    color: const Color(0xFF172033).withValues(alpha: 0.04),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -536,15 +515,9 @@ class _HomePageState extends State<HomePage> {
 
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            18,
-            20,
-            18,
-            30,
-          ),
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 30),
           child: Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildHeroSection(isAdmin),
 
@@ -559,28 +532,21 @@ class _HomePageState extends State<HomePage> {
 
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final bool wide =
-                      constraints.maxWidth >= 650;
+                  final bool wide = constraints.maxWidth >= 650;
 
                   if (wide) {
                     return Row(
                       children: [
                         Expanded(
-                          child:
-                              _buildPrimaryAction(
-                            icon:
-                                Icons.language_rounded,
-                            title:
-                                'Check Website',
-                            description:
-                                'Analyze a suspicious website',
+                          child: _buildPrimaryAction(
+                            icon: Icons.language_rounded,
+                            title: 'Check Website',
+                            description: 'Analyze a suspicious website',
                             onTap: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder:
-                                      (context) =>
-                                          const WebsiteChecker(),
+                                  builder: (context) => const WebsiteChecker(),
                                 ),
                               );
                             },
@@ -588,20 +554,15 @@ class _HomePageState extends State<HomePage> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child:
-                              _buildPrimaryAction(
-                            icon:
-                                Icons.phone_rounded,
+                          child: _buildPrimaryAction(
+                            icon: Icons.phone_rounded,
                             title: 'Check Phone',
-                            description:
-                                'Check a suspicious number',
+                            description: 'Check a suspicious number',
                             onTap: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder:
-                                      (context) =>
-                                          const PhoneChecker(),
+                                  builder: (context) => const PhoneChecker(),
                                 ),
                               );
                             },
@@ -609,23 +570,16 @@ class _HomePageState extends State<HomePage> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child:
-                              _buildPrimaryAction(
-                            icon: Icons
-                                .report_problem_rounded,
+                          child: _buildPrimaryAction(
+                            icon: Icons.report_problem_rounded,
                             title: 'Report Scam',
-                            description:
-                                'Report suspicious activity',
+                            description: 'Report suspicious activity',
                             onTap: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder:
-                                      (context) =>
-                                          ReportScam(
-                                    userId:
-                                        widget.userId,
-                                  ),
+                                  builder: (context) =>
+                                      ReportScam(userId: widget.userId),
                                 ),
                               );
                             },
@@ -638,54 +592,43 @@ class _HomePageState extends State<HomePage> {
                   return Column(
                     children: [
                       _buildPrimaryAction(
-                        icon:
-                            Icons.language_rounded,
+                        icon: Icons.language_rounded,
                         title: 'Check Website',
-                        description:
-                            'Analyze a suspicious website',
+                        description: 'Analyze a suspicious website',
                         onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) =>
-                                  const WebsiteChecker(),
+                              builder: (context) => const WebsiteChecker(),
                             ),
                           );
                         },
                       ),
                       const SizedBox(height: 12),
                       _buildPrimaryAction(
-                        icon:
-                            Icons.phone_rounded,
+                        icon: Icons.phone_rounded,
                         title: 'Check Phone',
-                        description:
-                            'Check a suspicious number',
+                        description: 'Check a suspicious number',
                         onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) =>
-                                  const PhoneChecker(),
+                              builder: (context) => const PhoneChecker(),
                             ),
                           );
                         },
                       ),
                       const SizedBox(height: 12),
                       _buildPrimaryAction(
-                        icon: Icons
-                            .report_problem_rounded,
+                        icon: Icons.report_problem_rounded,
                         title: 'Report Scam',
-                        description:
-                            'Report suspicious activity',
+                        description: 'Report suspicious activity',
                         onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) =>
-                                  ReportScam(
-                                userId:
-                                    widget.userId,
-                              ),
+                                  ReportScam(userId: widget.userId),
                             ),
                           );
                         },
@@ -697,17 +640,13 @@ class _HomePageState extends State<HomePage> {
 
               const SizedBox(height: 30),
 
-              _buildSectionTitle(
-                'Explore ScamShield',
-                'Tools and information',
-              ),
+              _buildSectionTitle('Explore ScamShield', 'Tools and information'),
 
               const SizedBox(height: 14),
 
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final bool wide =
-                      constraints.maxWidth >= 650;
+                  final bool wide = constraints.maxWidth >= 650;
 
                   final double width = wide
                       ? (constraints.maxWidth - 12) / 2
@@ -720,8 +659,7 @@ class _HomePageState extends State<HomePage> {
                       SizedBox(
                         width: width,
                         child: _buildToolCard(
-                          icon:
-                              Icons.list_alt_rounded,
+                          icon: Icons.list_alt_rounded,
                           title: 'Scam Reports',
                           description:
                               'Browse scam reports and risk information.',
@@ -729,8 +667,7 @@ class _HomePageState extends State<HomePage> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) =>
-                                    const ReportsScreen(),
+                                builder: (context) => const ReportsScreen(),
                               ),
                             );
                           },
@@ -740,24 +677,18 @@ class _HomePageState extends State<HomePage> {
                       // ==================================================
                       // MY REPORTS - FIXED
                       // ==================================================
-
                       SizedBox(
                         width: width,
                         child: _buildToolCard(
-                          icon: Icons
-                              .folder_shared_rounded,
+                          icon: Icons.folder_shared_rounded,
                           title: 'My Reports',
-                          description:
-                              'View reports submitted by you.',
+                          description: 'View reports submitted by you.',
                           onTap: () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
                                 builder: (context) =>
-                                    MyReports(
-                                  userId:
-                                      widget.userId,
-                                ),
+                                    MyReports(userId: widget.userId),
                               ),
                             );
                           },
@@ -767,17 +698,14 @@ class _HomePageState extends State<HomePage> {
                       SizedBox(
                         width: width,
                         child: _buildToolCard(
-                          icon:
-                              Icons.bar_chart_rounded,
+                          icon: Icons.bar_chart_rounded,
                           title: 'Scam Statistics',
-                          description:
-                              'View scam trends and financial loss.',
+                          description: 'View scam trends and financial loss.',
                           onTap: () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) =>
-                                    const StatisticsScreen(),
+                                builder: (context) => const StatisticsScreen(),
                               ),
                             );
                           },
@@ -787,11 +715,9 @@ class _HomePageState extends State<HomePage> {
                       SizedBox(
                         width: width,
                         child: _buildToolCard(
-                          icon: Icons
-                              .location_on_rounded,
+                          icon: Icons.location_on_rounded,
                           title: 'Scam Locations',
-                          description:
-                              'Explore scams by city and state.',
+                          description: 'Explore scams by city and state.',
                           onTap: () {
                             Navigator.push(
                               context,
@@ -815,8 +741,7 @@ class _HomePageState extends State<HomePage> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) =>
-                                    const ScamHeatmapScreen(),
+                                builder: (context) => const ScamHeatmapScreen(),
                               ),
                             );
                           },
@@ -826,11 +751,9 @@ class _HomePageState extends State<HomePage> {
                       SizedBox(
                         width: width,
                         child: _buildToolCard(
-                          icon: Icons
-                              .notifications_active_rounded,
+                          icon: Icons.notifications_active_rounded,
                           title: 'Scam Alerts',
-                          description:
-                              'See verified community alerts.',
+                          description: 'See verified community alerts.',
                           onTap: _openAlerts,
                         ),
                       ),
@@ -839,20 +762,15 @@ class _HomePageState extends State<HomePage> {
                         SizedBox(
                           width: width,
                           child: _buildToolCard(
-                            icon: Icons
-                                .admin_panel_settings_rounded,
-                            title:
-                                'Admin Dashboard',
-                            description:
-                                'Manage and verify scam reports.',
+                            icon: Icons.admin_panel_settings_rounded,
+                            title: 'Admin Dashboard',
+                            description: 'Manage and verify scam reports.',
                             isAdmin: true,
                             onTap: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder:
-                                      (context) =>
-                                          const AdminDashboard(),
+                                  builder: (context) => const AdminDashboard(),
                                 ),
                               );
                             },
@@ -866,8 +784,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 30),
 
               Row(
-                mainAxisAlignment:
-                    MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
                     child: _buildSectionTitle(
@@ -893,8 +810,7 @@ class _HomePageState extends State<HomePage> {
               FutureBuilder<List<dynamic>>(
                 future: _alertsFuture,
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState ==
-                      ConnectionState.waiting) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
                     return _buildLoadingCard();
                   }
 
@@ -902,29 +818,21 @@ class _HomePageState extends State<HomePage> {
                     return _buildErrorCard();
                   }
 
-                  final alerts =
-                      snapshot.data ?? [];
+                  final alerts = snapshot.data ?? [];
 
                   if (alerts.isEmpty) {
                     return _buildEmptyAlertsCard();
                   }
 
-                  final int displayCount =
-                      alerts.length > 3
-                          ? 3
-                          : alerts.length;
+                  final int displayCount = alerts.length > 3
+                      ? 3
+                      : alerts.length;
 
                   return Column(
                     children: [
-                      for (
-                        int i = 0;
-                        i < displayCount;
-                        i++
-                      )
+                      for (int i = 0; i < displayCount; i++)
                         _buildRecentAlertCard(
-                          Map<String, dynamic>.from(
-                            alerts[i],
-                          ),
+                          Map<String, dynamic>.from(alerts[i]),
                         ),
                     ],
                   );
@@ -953,45 +861,31 @@ class _HomePageState extends State<HomePage> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF0F3CC9),
-            Color(0xFF2563EB),
-            Color(0xFF4F8DF7),
-          ],
+          colors: [Color(0xFF0F3CC9), Color(0xFF2563EB), Color(0xFF4F8DF7)],
         ),
-        borderRadius:
-            BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(26),
         boxShadow: [
           BoxShadow(
-            color: Colors.blue.withValues(
-              alpha: 0.20,
-            ),
+            color: Colors.blue.withValues(alpha: 0.20),
             blurRadius: 25,
             offset: const Offset(0, 12),
           ),
         ],
       ),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment:
-                MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(
-                    alpha: 0.16,
-                  ),
-                  borderRadius:
-                      BorderRadius.circular(20),
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: Colors.white.withValues(
-                      alpha: 0.20,
-                    ),
+                    color: Colors.white.withValues(alpha: 0.20),
                   ),
                 ),
                 child: const Icon(
@@ -1001,21 +895,16 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(
+                padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(
-                    alpha: 0.14,
-                  ),
-                  borderRadius:
-                      BorderRadius.circular(20),
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
-                  mainAxisSize:
-                      MainAxisSize.min,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
                       Icons.verified_user_rounded,
@@ -1024,15 +913,11 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      isAdmin
-                          ? 'ADMIN'
-                          : 'PROTECTED',
-                      style:
-                          const TextStyle(
+                      isAdmin ? 'ADMIN' : 'PROTECTED',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 11,
-                        fontWeight:
-                            FontWeight.bold,
+                        fontWeight: FontWeight.bold,
                         letterSpacing: 0.7,
                       ),
                     ),
@@ -1045,9 +930,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 24),
 
           Text(
-            isAdmin
-                ? 'Welcome, Admin'
-                : 'Stay Safe. Stay Protected.',
+            isAdmin ? 'Welcome, Admin' : 'Stay Safe. Stay Protected.',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 27,
@@ -1063,9 +946,7 @@ class _HomePageState extends State<HomePage> {
                 ? 'Manage reports, monitor scam activity and help protect the community.'
                 : 'Detect suspicious websites, phone numbers and scam activity before it becomes a threat.',
             style: TextStyle(
-              color: Colors.white.withValues(
-                alpha: 0.88,
-              ),
+              color: Colors.white.withValues(alpha: 0.88),
               fontSize: 14,
               height: 1.5,
             ),
@@ -1075,64 +956,44 @@ class _HomePageState extends State<HomePage> {
 
           Container(
             width: double.infinity,
-            padding:
-                const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(
-                alpha: 0.12,
-              ),
-              borderRadius:
-                  BorderRadius.circular(16),
-              border: Border.all(
-                color: Colors.white.withValues(
-                  alpha: 0.15,
-                ),
-              ),
+              color: Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
             ),
             child: Row(
               children: [
                 Container(
                   width: 34,
                   height: 34,
-                  decoration:
-                      const BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: Colors.white,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.check_rounded,
-                    color:
-                        Color(0xFF2563EB),
+                    color: Color(0xFF2563EB),
                     size: 21,
                   ),
                 ),
                 const SizedBox(width: 11),
                 const Expanded(
                   child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'ScamShield Protection',
                         style: TextStyle(
-                          color:
-                              Colors.white,
+                          color: Colors.white,
                           fontSize: 13,
-                          fontWeight:
-                              FontWeight.w700,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       SizedBox(height: 2),
                       Text(
                         'Your security tools are ready',
-                        style: TextStyle(
-                          color:
-                              Colors.white70,
-                          fontSize: 11,
-                        ),
+                        style: TextStyle(color: Colors.white70, fontSize: 11),
                       ),
                     ],
                   ),
@@ -1154,26 +1015,19 @@ class _HomePageState extends State<HomePage> {
   // SECTION TITLE
   // ==========================================================
 
-  Widget _buildSectionTitle(
-    String title,
-    String subtitle,
-  ) {
+  Widget _buildSectionTitle(String title, String subtitle) {
     return Column(
-      crossAxisAlignment:
-          CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          crossAxisAlignment:
-              CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Container(
               width: 4,
               height: 22,
               decoration: BoxDecoration(
-                color:
-                    const Color(0xFF2563EB),
-                borderRadius:
-                    BorderRadius.circular(4),
+                color: const Color(0xFF2563EB),
+                borderRadius: BorderRadius.circular(4),
               ),
             ),
             const SizedBox(width: 10),
@@ -1183,8 +1037,7 @@ class _HomePageState extends State<HomePage> {
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w900,
-                  color:
-                      Color(0xFF172033),
+                  color: Color(0xFF172033),
                   letterSpacing: -0.3,
                 ),
               ),
@@ -1193,15 +1046,13 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(height: 5),
         Padding(
-          padding:
-              const EdgeInsets.only(left: 14),
+          padding: const EdgeInsets.only(left: 14),
           child: Text(
             subtitle,
             style: const TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w500,
-              color:
-                  Color(0xFF718096),
+              color: Color(0xFF718096),
               height: 1.4,
             ),
           ),
@@ -1226,28 +1077,20 @@ class _HomePageState extends State<HomePage> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Colors.white,
-            Color(0xFFF8FAFF),
-          ],
+          colors: [Colors.white, Color(0xFFF8FAFF)],
         ),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: const Color(0xFFDCE6F7),
-        ),
+        border: Border.all(color: const Color(0xFFDCE6F7)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF172033).withValues(
-              alpha: 0.055,
-            ),
+            color: const Color(0xFF172033).withValues(alpha: 0.055),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
         ],
       ),
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
             width: 58,
@@ -1256,40 +1099,26 @@ class _HomePageState extends State<HomePage> {
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFFE8F0FF),
-                  Color(0xFFDCE9FF),
-                ],
+                colors: [Color(0xFFE8F0FF), Color(0xFFDCE9FF)],
               ),
-              borderRadius:
-                  BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(18),
             ),
-            child: Icon(
-              icon,
-              color:
-                  const Color(0xFF2563EB),
-              size: 29,
-            ),
+            child: Icon(icon, color: const Color(0xFF2563EB), size: 29),
           ),
           const SizedBox(width: 15),
           Expanded(
             child: Column(
-              mainAxisAlignment:
-                  MainAxisAlignment.center,
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
                   maxLines: 1,
-                  overflow:
-                      TextOverflow.ellipsis,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 16,
-                    fontWeight:
-                        FontWeight.w900,
-                    color:
-                        Color(0xFF172033),
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF172033),
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -1297,15 +1126,12 @@ class _HomePageState extends State<HomePage> {
                 Text(
                   description,
                   maxLines: 2,
-                  overflow:
-                      TextOverflow.ellipsis,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 12,
-                    fontWeight:
-                        FontWeight.w500,
+                    fontWeight: FontWeight.w500,
                     height: 1.45,
-                    color:
-                        Color(0xFF718096),
+                    color: Color(0xFF718096),
                   ),
                 ),
               ],
@@ -1315,13 +1141,11 @@ class _HomePageState extends State<HomePage> {
           InkWell(
             onTap: onTap,
             child: const Padding(
-              padding:
-                  EdgeInsets.all(4),
+              padding: EdgeInsets.all(4),
               child: Icon(
                 Icons.arrow_forward_rounded,
                 size: 22,
-                color:
-                    Color(0xFF2563EB),
+                color: Color(0xFF2563EB),
               ),
             ),
           ),
@@ -1351,37 +1175,24 @@ class _HomePageState extends State<HomePage> {
 
     return Material(
       color: Colors.transparent,
-      borderRadius:
-          BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(22),
       child: InkWell(
         onTap: onTap,
-        borderRadius:
-            BorderRadius.circular(22),
-        splashColor:
-            iconColor.withValues(alpha: 0.06),
-        highlightColor:
-            iconColor.withValues(alpha: 0.025),
+        borderRadius: BorderRadius.circular(22),
+        splashColor: iconColor.withValues(alpha: 0.06),
+        highlightColor: iconColor.withValues(alpha: 0.025),
         child: Container(
-          margin:
-              const EdgeInsets.only(bottom: 12),
-          padding:
-              const EdgeInsets.all(18),
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: isAdmin
-                  ? const [
-                      Colors.white,
-                      Color(0xFFFFFBF8),
-                    ]
-                  : const [
-                      Colors.white,
-                      Color(0xFFF8FAFF),
-                    ],
+                  ? const [Colors.white, Color(0xFFFFFBF8)]
+                  : const [Colors.white, Color(0xFFF8FAFF)],
             ),
-            borderRadius:
-                BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(
               color: isAdmin
                   ? const Color(0xFFF3DED0)
@@ -1389,8 +1200,7 @@ class _HomePageState extends State<HomePage> {
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF172033)
-                    .withValues(alpha: 0.05),
+                color: const Color(0xFF172033).withValues(alpha: 0.05),
                 blurRadius: 18,
                 offset: const Offset(0, 7),
               ),
@@ -1412,20 +1222,14 @@ class _HomePageState extends State<HomePage> {
                           : const Color(0xFFE3EDFF),
                     ],
                   ),
-                  borderRadius:
-                      BorderRadius.circular(17),
+                  borderRadius: BorderRadius.circular(17),
                 ),
-                child: Icon(
-                  icon,
-                  color: iconColor,
-                  size: 25,
-                ),
+                child: Icon(icon, color: iconColor, size: 25),
               ),
               const SizedBox(width: 15),
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
@@ -1433,51 +1237,33 @@ class _HomePageState extends State<HomePage> {
                           child: Text(
                             title,
                             maxLines: 1,
-                            overflow:
-                                TextOverflow.ellipsis,
-                            style:
-                                const TextStyle(
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
                               fontSize: 15.5,
-                              fontWeight:
-                                  FontWeight.w900,
-                              color:
-                                  Color(0xFF172033),
-                              letterSpacing:
-                                  -0.15,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF172033),
+                              letterSpacing: -0.15,
                             ),
                           ),
                         ),
                         if (isAdmin)
                           Container(
-                            margin:
-                                const EdgeInsets
-                                    .only(left: 7),
-                            padding:
-                                const EdgeInsets
-                                    .symmetric(
+                            margin: const EdgeInsets.only(left: 7),
+                            padding: const EdgeInsets.symmetric(
                               horizontal: 7,
                               vertical: 3,
                             ),
-                            decoration:
-                                BoxDecoration(
-                              color:
-                                  const Color(0xFFFFF1E8),
-                              borderRadius:
-                                  BorderRadius
-                                      .circular(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF1E8),
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            child:
-                                const Text(
+                            child: const Text(
                               'ADMIN',
-                              style:
-                                  TextStyle(
+                              style: TextStyle(
                                 fontSize: 8,
-                                fontWeight:
-                                    FontWeight.w900,
-                                color:
-                                    Color(0xFFEA580C),
-                                letterSpacing:
-                                    0.4,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFEA580C),
+                                letterSpacing: 0.4,
                               ),
                             ),
                           ),
@@ -1487,16 +1273,12 @@ class _HomePageState extends State<HomePage> {
                     Text(
                       description,
                       maxLines: 2,
-                      overflow:
-                          TextOverflow.ellipsis,
-                      style:
-                          const TextStyle(
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         fontSize: 12,
                         height: 1.4,
-                        fontWeight:
-                            FontWeight.w500,
-                        color:
-                            Color(0xFF718096),
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF718096),
                       ),
                     ),
                   ],
@@ -1506,13 +1288,11 @@ class _HomePageState extends State<HomePage> {
               Container(
                 width: 34,
                 height: 34,
-                decoration:
-                    BoxDecoration(
+                decoration: BoxDecoration(
                   color: isAdmin
                       ? const Color(0xFFFFF1E8)
                       : const Color(0xFFEFF4FF),
-                  borderRadius:
-                      BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
                   Icons.arrow_forward_rounded,
@@ -1531,42 +1311,25 @@ class _HomePageState extends State<HomePage> {
   // RECENT ALERT CARD
   // ==========================================================
 
-  Widget _buildRecentAlertCard(
-    Map<String, dynamic> alert,
-  ) {
-    final String title =
-        alert['title']?.toString() ??
-            'Unknown Scam';
+  Widget _buildRecentAlertCard(Map<String, dynamic> alert) {
+    final String title = alert['title']?.toString() ?? 'Unknown Scam';
 
-    final String category =
-        alert['category_name']?.toString() ??
-            'General';
+    final String category = alert['category_name']?.toString() ?? 'General';
 
-    final String city =
-        alert['city']?.toString() ?? '';
+    final String city = alert['city']?.toString() ?? '';
 
-    final String state =
-        alert['state']?.toString() ?? '';
+    final String state = alert['state']?.toString() ?? '';
 
-    final int reportId =
-        int.tryParse(
-              alert['id']?.toString() ?? '0',
-            ) ??
-            0;
+    final int reportId = int.tryParse(alert['id']?.toString() ?? '0') ?? 0;
 
     final int riskScore =
-        int.tryParse(
-              alert['risk_score']?.toString() ?? '0',
-            ) ??
-            0;
+        int.tryParse(alert['risk_score']?.toString() ?? '0') ?? 0;
 
-    final bool highRisk =
-        riskScore >= 50;
+    final bool highRisk = riskScore >= 50;
 
     String location = '';
 
-    if (city.isNotEmpty &&
-        state.isNotEmpty) {
+    if (city.isNotEmpty && state.isNotEmpty) {
       location = '$city, $state';
     } else if (city.isNotEmpty) {
       location = city;
@@ -1583,38 +1346,28 @@ class _HomePageState extends State<HomePage> {
         : const Color(0xFFFFF5E5);
 
     return Container(
-      margin:
-          const EdgeInsets.only(bottom: 14),
-      padding:
-          const EdgeInsets.all(18),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Colors.white,
-            Color(0xFFF8FAFF),
-          ],
+          colors: [Colors.white, Color(0xFFF8FAFF)],
         ),
-        borderRadius:
-            BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: highRisk
-              ? const Color(0xFFF2D8D8)
-              : const Color(0xFFE0E8F5),
+          color: highRisk ? const Color(0xFFF2D8D8) : const Color(0xFFE0E8F5),
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF172033)
-                .withValues(alpha: 0.05),
+            color: const Color(0xFF172033).withValues(alpha: 0.05),
             blurRadius: 18,
             offset: const Offset(0, 7),
           ),
         ],
       ),
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 56,
@@ -1624,17 +1377,10 @@ class _HomePageState extends State<HomePage> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: highRisk
-                    ? const [
-                        Color(0xFFFFF0F0),
-                        Color(0xFFFFDCDC),
-                      ]
-                    : const [
-                        Color(0xFFFFF8EA),
-                        Color(0xFFFFEED2),
-                      ],
+                    ? const [Color(0xFFFFF0F0), Color(0xFFFFDCDC)]
+                    : const [Color(0xFFFFF8EA), Color(0xFFFFEED2)],
               ),
-              borderRadius:
-                  BorderRadius.circular(17),
+              borderRadius: BorderRadius.circular(17),
               border: Border.all(
                 color: highRisk
                     ? const Color(0xFFF8D2D2)
@@ -1654,25 +1400,20 @@ class _HomePageState extends State<HomePage> {
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: Text(
                         title,
                         maxLines: 2,
-                        overflow:
-                            TextOverflow.ellipsis,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15.5,
-                          fontWeight:
-                              FontWeight.w900,
-                          color:
-                              Color(0xFF172033),
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF172033),
                           height: 1.3,
                           letterSpacing: -0.15,
                         ),
@@ -1682,30 +1423,21 @@ class _HomePageState extends State<HomePage> {
                     if (highRisk) ...[
                       const SizedBox(width: 8),
                       Container(
-                        padding:
-                            const EdgeInsets.symmetric(
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 7,
                           vertical: 4,
                         ),
-                        decoration:
-                            BoxDecoration(
-                          color:
-                              const Color(0xFFFFEEEE),
-                          borderRadius:
-                              BorderRadius.circular(8),
-                          border: Border.all(
-                            color:
-                                const Color(0xFFF6D2D2),
-                          ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFEEEE),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFF6D2D2)),
                         ),
                         child: const Text(
                           'HIGH',
                           style: TextStyle(
                             fontSize: 8,
-                            fontWeight:
-                                FontWeight.w900,
-                            color:
-                                Color(0xFFDC2626),
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFDC2626),
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -1720,15 +1452,9 @@ class _HomePageState extends State<HomePage> {
                   spacing: 7,
                   runSpacing: 7,
                   children: [
-                    _buildSmallChip(
-                      category,
-                      Icons.category_outlined,
-                    ),
+                    _buildSmallChip(category, Icons.category_outlined),
                     if (location.isNotEmpty)
-                      _buildSmallChip(
-                        location,
-                        Icons.location_on_outlined,
-                      ),
+                      _buildSmallChip(location, Icons.location_on_outlined),
                   ],
                 ),
 
@@ -1737,33 +1463,24 @@ class _HomePageState extends State<HomePage> {
                 Row(
                   children: [
                     Container(
-                      padding:
-                          const EdgeInsets.symmetric(
+                      padding: const EdgeInsets.symmetric(
                         horizontal: 9,
                         vertical: 6,
                       ),
-                      decoration:
-                          BoxDecoration(
+                      decoration: BoxDecoration(
                         color: riskBackground,
-                        borderRadius:
-                            BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color:
-                              riskColor.withValues(
-                            alpha: 0.12,
-                          ),
+                          color: riskColor.withValues(alpha: 0.12),
                         ),
                       ),
                       child: Row(
-                        mainAxisSize:
-                            MainAxisSize.min,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             highRisk
-                                ? Icons
-                                    .priority_high_rounded
-                                : Icons
-                                    .shield_outlined,
+                                ? Icons.priority_high_rounded
+                                : Icons.shield_outlined,
                             size: 14,
                             color: riskColor,
                           ),
@@ -1772,8 +1489,7 @@ class _HomePageState extends State<HomePage> {
                             'Risk Score: $riskScore',
                             style: TextStyle(
                               fontSize: 10.5,
-                              fontWeight:
-                                  FontWeight.w800,
+                              fontWeight: FontWeight.w800,
                               color: riskColor,
                             ),
                           ),
@@ -1785,49 +1501,40 @@ class _HomePageState extends State<HomePage> {
 
                     if (highRisk)
                       const Row(
-                        mainAxisSize:
-                            MainAxisSize.min,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.dangerous_outlined,
                             size: 14,
-                            color:
-                                Color(0xFFDC2626),
+                            color: Color(0xFFDC2626),
                           ),
                           SizedBox(width: 4),
                           Text(
                             'High Risk',
                             style: TextStyle(
                               fontSize: 10.5,
-                              fontWeight:
-                                  FontWeight.w800,
-                              color:
-                                  Color(0xFFDC2626),
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFFDC2626),
                             ),
                           ),
                         ],
                       )
                     else
                       const Row(
-                        mainAxisSize:
-                            MainAxisSize.min,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons
-                                .verified_user_outlined,
+                            Icons.verified_user_outlined,
                             size: 14,
-                            color:
-                                Color(0xFF64748B),
+                            color: Color(0xFF64748B),
                           ),
                           SizedBox(width: 4),
                           Text(
                             'Review Alert',
                             style: TextStyle(
                               fontSize: 10.5,
-                              fontWeight:
-                                  FontWeight.w700,
-                              color:
-                                  Color(0xFF64748B),
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF64748B),
                             ),
                           ),
                         ],
@@ -1842,24 +1549,18 @@ class _HomePageState extends State<HomePage> {
 
           if (reportId != 0)
             Padding(
-              padding:
-                  const EdgeInsets.only(top: 7),
+              padding: const EdgeInsets.only(top: 7),
               child: Material(
-                color:
-                    const Color(0xFFEFF4FF),
-                borderRadius:
-                    BorderRadius.circular(12),
+                color: const Color(0xFFEFF4FF),
+                borderRadius: BorderRadius.circular(12),
                 child: InkWell(
-                  borderRadius:
-                      BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(12),
                   onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (context) =>
-                            ReportDetailsScreen(
-                          reportId: reportId,
-                        ),
+                            ReportDetailsScreen(reportId: reportId),
                       ),
                     );
                   },
@@ -1869,8 +1570,7 @@ class _HomePageState extends State<HomePage> {
                     child: Icon(
                       Icons.arrow_forward_rounded,
                       size: 20,
-                      color:
-                          Color(0xFF2563EB),
+                      color: Color(0xFF2563EB),
                     ),
                   ),
                 ),
@@ -1885,51 +1585,28 @@ class _HomePageState extends State<HomePage> {
   // SMALL CHIP
   // ==========================================================
 
-  Widget _buildSmallChip(
-    String text,
-    IconData icon,
-  ) {
+  Widget _buildSmallChip(String text, IconData icon) {
     return Container(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 5,
-      ),
-      decoration:
-          BoxDecoration(
-        color:
-            const Color(0xFFF4F6FA),
-        borderRadius:
-            BorderRadius.circular(20),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF4F6FA),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
-        mainAxisSize:
-            MainAxisSize.min,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            size: 13,
-            color:
-                const Color(0xFF64748B),
-          ),
+          Icon(icon, size: 13, color: const Color(0xFF64748B)),
           const SizedBox(width: 4),
           ConstrainedBox(
-            constraints:
-                const BoxConstraints(
-              maxWidth: 150,
-            ),
+            constraints: const BoxConstraints(maxWidth: 150),
             child: Text(
               text,
               maxLines: 1,
-              overflow:
-                  TextOverflow.ellipsis,
-              style:
-                  const TextStyle(
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
                 fontSize: 11,
-                color:
-                    Color(0xFF64748B),
-                fontWeight:
-                    FontWeight.w600,
+                color: Color(0xFF64748B),
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -1950,18 +1627,12 @@ class _HomePageState extends State<HomePage> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF0F3CC9),
-            Color(0xFF2563EB),
-            Color(0xFF4F8DF7),
-          ],
+          colors: [Color(0xFF0F3CC9), Color(0xFF2563EB), Color(0xFF4F8DF7)],
         ),
-        borderRadius:
-            BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF2563EB)
-                .withValues(alpha: 0.18),
+            color: const Color(0xFF2563EB).withValues(alpha: 0.18),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -1973,14 +1644,9 @@ class _HomePageState extends State<HomePage> {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: Colors.white
-                  .withValues(alpha: 0.16),
-              borderRadius:
-                  BorderRadius.circular(16),
-              border: Border.all(
-                color: Colors.white
-                    .withValues(alpha: 0.20),
-              ),
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
             ),
             child: const Icon(
               Icons.verified_user_rounded,
@@ -1993,15 +1659,13 @@ class _HomePageState extends State<HomePage> {
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Stay Protected',
                   style: TextStyle(
                     fontSize: 16,
-                    fontWeight:
-                        FontWeight.w900,
+                    fontWeight: FontWeight.w900,
                     color: Colors.white,
                     letterSpacing: -0.2,
                   ),
@@ -2011,11 +1675,9 @@ class _HomePageState extends State<HomePage> {
                   'Think before you click, share, or pay.',
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight:
-                        FontWeight.w500,
+                    fontWeight: FontWeight.w500,
                     height: 1.4,
-                    color: Colors.white
-                        .withValues(alpha: 0.85),
+                    color: Colors.white.withValues(alpha: 0.85),
                   ),
                 ),
               ],
@@ -2024,11 +1686,7 @@ class _HomePageState extends State<HomePage> {
 
           const SizedBox(width: 8),
 
-          const Icon(
-            Icons.shield_rounded,
-            color: Colors.white,
-            size: 25,
-          ),
+          const Icon(Icons.shield_rounded, color: Colors.white, size: 25),
         ],
       ),
     );
@@ -2043,12 +1701,8 @@ class _HomePageState extends State<HomePage> {
       elevation: 0,
       color: Colors.white,
       child: const Padding(
-        padding:
-            EdgeInsets.all(28),
-        child: Center(
-          child:
-              CircularProgressIndicator(),
-        ),
+        padding: EdgeInsets.all(28),
+        child: Center(child: CircularProgressIndicator()),
       ),
     );
   }
@@ -2062,8 +1716,7 @@ class _HomePageState extends State<HomePage> {
       elevation: 0,
       color: Colors.white,
       child: Padding(
-        padding:
-            const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(20),
         child: Column(
           children: [
             const Icon(
@@ -2076,11 +1729,7 @@ class _HomePageState extends State<HomePage> {
 
             const Text(
               'Unable to load recent alerts.',
-              style:
-                  TextStyle(
-                fontWeight:
-                    FontWeight.w600,
-              ),
+              style: TextStyle(fontWeight: FontWeight.w600),
             ),
 
             const SizedBox(height: 8),
@@ -2091,8 +1740,7 @@ class _HomePageState extends State<HomePage> {
                   _loadAlerts();
                 });
               },
-              child:
-                  const Text('Retry'),
+              child: const Text('Retry'),
             ),
           ],
         ),
@@ -2109,28 +1757,21 @@ class _HomePageState extends State<HomePage> {
       elevation: 0,
       color: Colors.white,
       child: const Padding(
-        padding:
-            EdgeInsets.all(24),
+        padding: EdgeInsets.all(24),
         child: Center(
           child: Column(
             children: [
               Icon(
-                Icons
-                    .notifications_none_rounded,
+                Icons.notifications_none_rounded,
                 size: 42,
-                color:
-                    Color(0xFF94A3B8),
+                color: Color(0xFF94A3B8),
               ),
 
               SizedBox(height: 8),
 
               Text(
                 'No scam alerts available.',
-                style:
-                    TextStyle(
-                  color:
-                      Color(0xFF64748B),
-                ),
+                style: TextStyle(color: Color(0xFF64748B)),
               ),
             ],
           ),

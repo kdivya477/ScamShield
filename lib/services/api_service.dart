@@ -1,132 +1,29 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ApiService {
-  static const String baseUrl = String.fromEnvironment(
-    'SCAMSHIELD_API_BASE_URL',
-    defaultValue: 'http://localhost:8888/scamshield-api/api',
-  );
-
-  static String? authToken;
-
-  // ==========================================================
-  // AUTHORIZATION HEADER
-  // ==========================================================
-
-  static Map<String, String> get authHeaders {
-    if (authToken == null || authToken!.isEmpty) {
-      return {};
-    }
-
-    return {'Authorization': 'Bearer $authToken'};
-  }
-
-  // ==========================================================
-  // CHECK AUTHENTICATION
-  // ==========================================================
-
-  static void _requireAuthentication() {
-    if (authToken == null || authToken!.isEmpty) {
-      throw Exception('Authentication token is missing. Please login again.');
-    }
-  }
-
-  // ==========================================================
-  // RESTORE AUTHENTICATION TOKEN
-  // ==========================================================
-
-  static Future<void> restoreAuthToken() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    authToken = prefs.getString('auth_token');
-  }
-
-  // ==========================================================
-  // LOGIN
-  // ==========================================================
-
-  static Future<Map<String, dynamic>> login({
-    required String email,
-    required String password,
-  }) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/auth/login.php'),
-        body: {'email': email, 'password': password},
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
-      }
-
-      final data = jsonDecode(response.body);
-
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Login failed');
-      }
-
-      final token = data['data']?['token'];
-
-      if (token == null || token.toString().isEmpty) {
-        throw Exception('Authentication token was not returned by server.');
-      }
-
-      authToken = token.toString();
-
-      final prefs = await SharedPreferences.getInstance();
-
-      await prefs.setString('auth_token', authToken!);
-
-      return Map<String, dynamic>.from(data);
-    } catch (e) {
-      throw Exception('Unable to login: $e');
-    }
-  }
-
-  // ==========================================================
-  // LOGOUT
-  // ==========================================================
-
-  static Future<void> logout() async {
-    authToken = null;
-
-    final prefs = await SharedPreferences.getInstance();
-
-    await prefs.remove('auth_token');
-  }
-
-  // ==========================================================
   // GET ALL VERIFIED SCAM REPORTS
   // ==========================================================
 
   static Future<List<dynamic>> getReports() async {
     try {
-      _requireAuthentication();
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/reports/list.php'),
-        headers: authHeaders,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null) {
+        throw Exception('Please login to view reports.');
       }
 
-      final data = jsonDecode(response.body);
+      final rows = await client
+          .from('scam_reports')
+          .select('*, scam_categories(name)')
+          .eq('status', 'verified')
+          .order('created_at', ascending: false);
 
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Failed to load reports');
-      }
-
-      final reports = data['data'];
-
-      if (reports is! List) {
-        throw Exception('Invalid reports data received from server.');
-      }
-
-      return List<dynamic>.from(reports);
+      return rows.map((row) {
+        final category = row['scam_categories'];
+        return {
+          ...row,
+          'category_name': category is Map ? category['name'] : 'Unknown',
+        };
+      }).toList();
     } catch (e) {
       throw Exception('Unable to load reports: $e');
     }
@@ -138,30 +35,25 @@ class ApiService {
 
   static Future<List<dynamic>> getMyReports() async {
     try {
-      _requireAuthentication();
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/reports/my_reports.php'),
-        headers: authHeaders,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser;
+      if (user == null) {
+        throw Exception('Please login to view your reports.');
       }
 
-      final data = jsonDecode(response.body);
+      final rows = await client
+          .from('scam_reports')
+          .select('*, scam_categories(name)')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false);
 
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Failed to load your reports');
-      }
-
-      final reports = data['data'];
-
-      if (reports is! List) {
-        return [];
-      }
-
-      return List<dynamic>.from(reports);
+      return rows.map((row) {
+        final category = row['scam_categories'];
+        return {
+          ...row,
+          'category_name': category is Map ? category['name'] : 'Unknown',
+        };
+      }).toList();
     } catch (e) {
       throw Exception('Unable to load your reports: $e');
     }
@@ -173,24 +65,26 @@ class ApiService {
 
   static Future<Map<String, dynamic>> getReportDetails(int reportId) async {
     try {
-      _requireAuthentication();
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/reports/details.php?id=$reportId'),
-        headers: authHeaders,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null) {
+        throw Exception('Please login to view report details.');
       }
 
-      final data = jsonDecode(response.body);
+      final row = await client
+          .from('scam_reports')
+          .select('*, scam_categories(name)')
+          .eq('id', reportId)
+          .maybeSingle();
 
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Failed to load report details');
+      if (row == null) {
+        throw Exception('Report not found or access denied.');
       }
 
-      return Map<String, dynamic>.from(data['data'] ?? {});
+      final category = row['scam_categories'];
+      return {
+        ...row,
+        'category_name': category is Map ? category['name'] : 'Unknown',
+      };
     } catch (e) {
       throw Exception('Unable to load report details: $e');
     }
@@ -201,7 +95,7 @@ class ApiService {
   // ==========================================================
 
   static Future<Map<String, dynamic>> createReport({
-    required int userId,
+    required String userId,
     required int categoryId,
     required String title,
     required String description,
@@ -214,38 +108,36 @@ class ApiService {
     double? lossAmount,
   }) async {
     try {
-      _requireAuthentication();
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser;
 
-      // DEBUG: CHECK AUTHENTICATION TOKEN
-
-      final response = await http.post(
-        Uri.parse('$baseUrl/reports/create.php'),
-        headers: {'Authorization': 'Bearer $authToken'},
-        body: {
-          'category_id': categoryId.toString(),
-          'title': title,
-          'description': description,
-          'phone_number': phoneNumber ?? '',
-          'website': website ?? '',
-          'email': email ?? '',
-          'upi_id': upiId ?? '',
-          'city': city ?? '',
-          'state': state ?? '',
-          'loss_amount': lossAmount?.toString() ?? '',
-        },
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      if (user == null) {
+        throw Exception('Please login before submitting a report.');
       }
 
-      final data = jsonDecode(response.body);
+      final inserted = await client
+          .from('scam_reports')
+          .insert({
+            'user_id': user.id,
+            'category_id': categoryId,
+            'title': title,
+            'description': description,
+            'phone_number': phoneNumber,
+            'website': website,
+            'email': email,
+            'upi_id': upiId,
+            'city': city,
+            'state': state,
+            'loss_amount': lossAmount,
+            'status': 'pending',
+          })
+          .select('id')
+          .single();
 
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Failed to submit report');
-      }
-
-      return Map<String, dynamic>.from(data);
+      return {
+        'success': true,
+        'data': {'report_id': inserted['id']},
+      };
     } catch (e) {
       throw Exception('Unable to submit report: $e');
     }
@@ -257,24 +149,24 @@ class ApiService {
 
   static Future<List<dynamic>> getPendingReports() async {
     try {
-      _requireAuthentication();
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/admin/pending_reports.php'),
-        headers: authHeaders,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null) {
+        throw Exception('Please login first.');
       }
 
-      final data = jsonDecode(response.body);
+      final rows = await client
+          .from('scam_reports')
+          .select('*, scam_categories(name)')
+          .eq('status', 'pending')
+          .order('created_at', ascending: false);
 
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Failed to load pending reports');
-      }
-
-      return List<dynamic>.from(data['data'] ?? []);
+      return rows.map((row) {
+        final category = row['scam_categories'];
+        return {
+          ...row,
+          'category_name': category is Map ? category['name'] : 'Unknown',
+        };
+      }).toList();
     } catch (e) {
       throw Exception('Unable to load pending reports: $e');
     }
@@ -286,28 +178,26 @@ class ApiService {
 
   static Future<Map<String, dynamic>> verifyReport(int reportId) async {
     try {
-      _requireAuthentication();
-
-      final response = await http.post(
-        Uri.parse('$baseUrl/admin/verify_report.php'),
-        headers: {
-          'Authorization': 'Bearer $authToken',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({'report_id': reportId}),
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null) {
+        throw Exception('Please login first.');
       }
 
-      final data = jsonDecode(response.body);
+      final row = await client
+          .from('scam_reports')
+          .update({'status': 'verified'})
+          .eq('id', reportId)
+          .eq('status', 'pending')
+          .select()
+          .maybeSingle();
 
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Failed to verify report');
+      if (row == null) {
+        throw Exception(
+          'Report not found, already processed, or admin access denied.',
+        );
       }
 
-      return Map<String, dynamic>.from(data);
+      return {'success': true, 'data': row};
     } catch (e) {
       throw Exception('Unable to verify report: $e');
     }
@@ -319,28 +209,26 @@ class ApiService {
 
   static Future<Map<String, dynamic>> rejectReport(int reportId) async {
     try {
-      _requireAuthentication();
-
-      final response = await http.post(
-        Uri.parse('$baseUrl/admin/reject_report.php'),
-        headers: {
-          'Authorization': 'Bearer $authToken',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({'report_id': reportId}),
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null) {
+        throw Exception('Please login first.');
       }
 
-      final data = jsonDecode(response.body);
+      final row = await client
+          .from('scam_reports')
+          .update({'status': 'rejected'})
+          .eq('id', reportId)
+          .eq('status', 'pending')
+          .select()
+          .maybeSingle();
 
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Failed to reject report');
+      if (row == null) {
+        throw Exception(
+          'Report not found, already processed, or admin access denied.',
+        );
       }
 
-      return Map<String, dynamic>.from(data);
+      return {'success': true, 'data': row};
     } catch (e) {
       throw Exception('Unable to reject report: $e');
     }
@@ -352,22 +240,18 @@ class ApiService {
 
   static Future<Map<String, dynamic>> checkWebsite(String url) async {
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/website/check.php'),
+      final response = await Supabase.instance.client.functions.invoke(
+        'check-website',
         body: {'url': url},
       );
 
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      final result = Map<String, dynamic>.from(response.data);
+
+      if (result['success'] != true) {
+        throw Exception(result['message'] ?? 'Website analysis failed');
       }
 
-      final data = jsonDecode(response.body);
-
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Website analysis failed');
-      }
-
-      return Map<String, dynamic>.from(data['data'] ?? {});
+      return Map<String, dynamic>.from(result['data'] ?? {});
     } catch (e) {
       throw Exception('Unable to check website: $e');
     }
@@ -379,22 +263,18 @@ class ApiService {
 
   static Future<Map<String, dynamic>> checkPhoneNumber(String phone) async {
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/phone/check.php'),
+      final response = await Supabase.instance.client.functions.invoke(
+        'check-phone',
         body: {'phone': phone},
       );
 
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      final result = Map<String, dynamic>.from(response.data);
+
+      if (result['success'] != true) {
+        throw Exception(result['message'] ?? 'Phone number analysis failed');
       }
 
-      final data = jsonDecode(response.body);
-
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Phone number analysis failed');
-      }
-
-      return Map<String, dynamic>.from(data['data'] ?? {});
+      return Map<String, dynamic>.from(result['data'] ?? {});
     } catch (e) {
       throw Exception('Unable to check phone number: $e');
     }
@@ -406,30 +286,88 @@ class ApiService {
 
   static Future<Map<String, dynamic>> getStatistics() async {
     try {
-      _requireAuthentication();
+      final client = Supabase.instance.client;
 
-      final response = await http.get(
-        Uri.parse('$baseUrl/reports/statistics.php'),
-        headers: authHeaders,
+      if (client.auth.currentUser == null) {
+        throw Exception('Authentication required.');
+      }
+
+      final reports = await client
+          .from('scam_reports')
+          .select('category_id,status,risk_score,loss_amount');
+
+      final categories = await client.from('scam_categories').select('id,name');
+
+      int toInt(dynamic value) => int.tryParse(value?.toString() ?? '') ?? 0;
+
+      double toDouble(dynamic value) =>
+          double.tryParse(value?.toString() ?? '') ?? 0.0;
+
+      int total = 0;
+      int pending = 0;
+      int verified = 0;
+      int rejected = 0;
+      int highRisk = 0;
+      double totalLoss = 0;
+
+      final categoryCounts = <String, int>{};
+
+      for (final item in reports) {
+        final row = Map<String, dynamic>.from(item as Map);
+
+        total++;
+
+        final status = row['status']?.toString() ?? '';
+        if (status == 'pending') pending++;
+        if (status == 'verified') verified++;
+        if (status == 'rejected') rejected++;
+
+        if (toInt(row['risk_score']) >= 70) {
+          highRisk++;
+        }
+
+        totalLoss += toDouble(row['loss_amount']);
+
+        final categoryId = row['category_id']?.toString();
+        if (categoryId != null) {
+          categoryCounts[categoryId] = (categoryCounts[categoryId] ?? 0) + 1;
+        }
+      }
+
+      final categoryStatistics = <Map<String, dynamic>>[];
+
+      for (final item in categories) {
+        final category = Map<String, dynamic>.from(item as Map);
+        final id = category['id']?.toString() ?? '';
+        final count = categoryCounts[id] ?? 0;
+
+        if (count > 0) {
+          categoryStatistics.add({
+            'category': category['name']?.toString() ?? 'Unknown',
+            'report_count': count,
+          });
+        }
+      }
+
+      categoryStatistics.sort(
+        (a, b) =>
+            (b['report_count'] as int).compareTo(a['report_count'] as int),
       );
 
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
-      }
-
-      final data = jsonDecode(response.body);
-
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Failed to load statistics');
-      }
-
-      final statistics = data['data'];
-
-      if (statistics is! Map) {
-        throw Exception('Invalid statistics data received from server.');
-      }
-
-      return Map<String, dynamic>.from(statistics);
+      return {
+        'total_reports': total,
+        'pending_reports': pending,
+        'verified_reports': verified,
+        'rejected_reports': rejected,
+        'high_risk_reports': highRisk,
+        'total_loss': totalLoss,
+        'category_statistics': categoryStatistics,
+        'status_statistics': {
+          'pending': pending,
+          'verified': verified,
+          'rejected': rejected,
+        },
+      };
     } catch (e) {
       throw Exception('Unable to load statistics: $e');
     }
@@ -441,32 +379,85 @@ class ApiService {
 
   static Future<Map<String, dynamic>> getLocationStatistics() async {
     try {
-      _requireAuthentication();
+      final client = Supabase.instance.client;
 
-      final response = await http.get(
-        Uri.parse('$baseUrl/reports/location_statistics.php'),
-        headers: authHeaders,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      if (client.auth.currentUser == null) {
+        throw Exception('Authentication required.');
       }
 
-      final data = jsonDecode(response.body);
+      final reports = await client
+          .from('scam_reports')
+          .select('city,state,risk_score,loss_amount');
 
-      if (data['success'] != true) {
-        throw Exception(
-          data['message'] ?? 'Failed to load location statistics',
+      int toInt(dynamic value) => int.tryParse(value?.toString() ?? '') ?? 0;
+
+      double toDouble(dynamic value) =>
+          double.tryParse(value?.toString() ?? '') ?? 0.0;
+
+      final cityGroups = <String, Map<String, dynamic>>{};
+      final stateGroups = <String, Map<String, dynamic>>{};
+
+      for (final item in reports) {
+        final row = Map<String, dynamic>.from(item as Map);
+
+        final city = row['city']?.toString().trim() ?? '';
+        final state = row['state']?.toString().trim() ?? '';
+        final loss = toDouble(row['loss_amount']);
+        final highRisk = toInt(row['risk_score']) >= 70 ? 1 : 0;
+
+        if (city.isNotEmpty) {
+          final key = '$city|||$state';
+          final group = cityGroups.putIfAbsent(
+            key,
+            () => {
+              'city': city,
+              'state': state,
+              'report_count': 0,
+              'total_loss': 0.0,
+              'high_risk_reports': 0,
+            },
+          );
+
+          group['report_count'] = (group['report_count'] as int) + 1;
+          group['total_loss'] = (group['total_loss'] as double) + loss;
+          group['high_risk_reports'] =
+              (group['high_risk_reports'] as int) + highRisk;
+        }
+
+        if (state.isNotEmpty) {
+          final group = stateGroups.putIfAbsent(
+            state,
+            () => {
+              'state': state,
+              'report_count': 0,
+              'total_loss': 0.0,
+              'high_risk_reports': 0,
+            },
+          );
+
+          group['report_count'] = (group['report_count'] as int) + 1;
+          group['total_loss'] = (group['total_loss'] as double) + loss;
+          group['high_risk_reports'] =
+              (group['high_risk_reports'] as int) + highRisk;
+        }
+      }
+
+      final cityStatistics = cityGroups.values.toList()
+        ..sort(
+          (a, b) =>
+              (b['report_count'] as int).compareTo(a['report_count'] as int),
         );
-      }
 
-      final locations = data['data'];
+      final stateStatistics = stateGroups.values.toList()
+        ..sort(
+          (a, b) =>
+              (b['report_count'] as int).compareTo(a['report_count'] as int),
+        );
 
-      if (locations is! Map) {
-        throw Exception('Invalid location data received from server.');
-      }
-
-      return Map<String, dynamic>.from(locations);
+      return {
+        'city_statistics': cityStatistics,
+        'state_statistics': stateStatistics,
+      };
     } catch (e) {
       throw Exception('Unable to load location statistics: $e');
     }
@@ -478,19 +469,32 @@ class ApiService {
 
   static Future<List<dynamic>> getLatestAlerts() async {
     try {
-      final response = await http.get(Uri.parse('$baseUrl/alerts/latest.php'));
+      final client = Supabase.instance.client;
 
-      if (response.statusCode != 200) {
-        throw Exception('HTTP Error: ${response.statusCode}');
+      if (client.auth.currentUser == null) {
+        throw Exception('Authentication required.');
       }
 
-      final data = jsonDecode(response.body);
+      final response = await client
+          .from('scam_reports')
+          .select(
+            'id,title,description,phone_number,website,email,upi_id,'
+            'city,state,risk_score,status,created_at,scam_categories(name)',
+          )
+          .eq('status', 'verified')
+          .order('id', ascending: false)
+          .limit(20);
 
-      if (data['success'] != true) {
-        throw Exception(data['message'] ?? 'Failed to load scam alerts');
-      }
+      return response.map((item) {
+        final row = Map<String, dynamic>.from(item);
+        final category = row['scam_categories'];
 
-      return List<dynamic>.from(data['data'] ?? []);
+        row['category_name'] = category is Map
+            ? category['name']?.toString() ?? 'Unknown'
+            : 'Unknown';
+
+        return row;
+      }).toList();
     } catch (e) {
       throw Exception('Unable to load scam alerts: $e');
     }

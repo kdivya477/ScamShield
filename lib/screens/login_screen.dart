@@ -1,13 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
 import '../main.dart';
-import '../services/api_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -31,175 +27,59 @@ class _LoginScreenState extends State<LoginScreen> {
   // ============================================================
 
   Future<void> login() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
-    setState(() {
-      isLoading = true;
-    });
+    setState(() => isLoading = true);
 
     try {
-      const String loginUrl = '${ApiService.baseUrl}/auth/login.php';
-
-      final response = await http.post(
-        Uri.parse(loginUrl),
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: {
-          'email': emailController.text.trim(),
-          'password': passwordController.text,
-        },
+      final client = Supabase.instance.client;
+      final response = await client.auth.signInWithPassword(
+        email: emailController.text.trim(),
+        password: passwordController.text,
       );
 
-      if (!mounted) {
-        return;
+      final user = response.user;
+      if (user == null) {
+        throw Exception('Login failed. Please try again.');
       }
 
-      final Map<String, dynamic> result = jsonDecode(response.body);
+      final profile = await client
+          .from('profiles')
+          .select('name, role')
+          .eq('id', user.id)
+          .maybeSingle();
 
-      // ==========================================================
-      // LOGIN SUCCESS
-      // ==========================================================
+      final name =
+          profile?['name']?.toString() ??
+          user.userMetadata?['name']?.toString() ??
+          '';
+      final role = profile?['role']?.toString() ?? 'user';
 
-      if (response.statusCode == 200 && result['success'] == true) {
-        final dynamic data = result['data'];
+      if (!mounted) return;
 
-        if (data is! Map) {
-          throw Exception('Invalid login response');
-        }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Welcome $name!')));
 
-        final int userId = int.tryParse(data['id']?.toString() ?? '') ?? 0;
-
-        final String name = data['name']?.toString() ?? '';
-
-        final String email = data['email']?.toString() ?? '';
-
-        final String role = data['role']?.toString() ?? 'user';
-
-        // ========================================================
-        // GET AUTHENTICATION TOKEN
-        // ========================================================
-
-        final String token = data['token']?.toString() ?? '';
-
-        if (token.isEmpty) {
-          throw Exception('Authentication token was not returned by server');
-        }
-
-        if (userId <= 0) {
-          throw Exception('Invalid user information received.');
-        }
-
-        // ========================================================
-        // SET TOKEN IN APISERVICE
-        // ========================================================
-
-        ApiService.authToken = token;
-
-        // ========================================================
-        // SAVE LOGIN SESSION
-        // ========================================================
-
-        final SharedPreferences prefs = await SharedPreferences.getInstance();
-
-        await prefs.setInt('user_id', userId);
-
-        await prefs.setString('user_role', role);
-
-        await prefs.setString('user_name', name);
-
-        await prefs.setString('user_email', email);
-
-        // ========================================================
-        // SAVE AUTH TOKEN
-        // ========================================================
-
-        await prefs.setString('auth_token', token);
-
-        // IMPORTANT:
-        // SharedPreferences uses async operations.
-        // Check mounted again before using context.
-        if (!mounted) {
-          return;
-        }
-
-        // ========================================================
-        // SUCCESS MESSAGE
-        // ========================================================
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Welcome $name!'),
-            backgroundColor: const Color(0xFF16A34A),
-            behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-
-        // ========================================================
-        // GO TO HOME PAGE
-        // ========================================================
-
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(
-            builder: (context) => HomePage(userId: userId, userRole: role),
-          ),
-          (route) => false,
-        );
-      }
-      // ==========================================================
-      // LOGIN FAILED
-      // ==========================================================
-      else {
-        final String message =
-            result['message']?.toString() ?? 'Invalid email or password';
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(message),
-            backgroundColor: const Color(0xFFDC2626),
-            behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-      }
-    }
-    // ============================================================
-    // CONNECTION / OTHER ERROR
-    // ============================================================
-    catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to connect to server: $e'),
-          backgroundColor: const Color(0xFFDC2626),
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => HomePage(userId: user.id, userRole: role),
         ),
+        (route) => false,
       );
-    }
-    // ============================================================
-    // STOP LOADING
-    // ============================================================
-    finally {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-        });
-      }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Login failed: $e')));
+    } finally {
+      if (mounted) setState(() => isLoading = false);
     }
   }
 

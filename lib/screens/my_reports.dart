@@ -4,12 +4,9 @@ import '../services/api_service.dart';
 import 'report_details.dart';
 
 class MyReports extends StatefulWidget {
-  final int userId;
+  final String userId;
 
-  const MyReports({
-    super.key,
-    required this.userId,
-  });
+  const MyReports({super.key, required this.userId});
 
   @override
   State<MyReports> createState() => _MyReportsState();
@@ -39,7 +36,7 @@ class _MyReportsState extends State<MyReports> {
     });
 
     try {
-     final data = await ApiService.getMyReports();
+      final data = await ApiService.getMyReports();
 
       if (!mounted) return;
 
@@ -62,8 +59,7 @@ class _MyReportsState extends State<MyReports> {
   // ============================================================
 
   void _openDetails(dynamic report) {
-    final reportId =
-        int.tryParse(report['id']?.toString() ?? '');
+    final reportId = int.tryParse(report['id']?.toString() ?? '');
 
     if (reportId == null || reportId <= 0) {
       return;
@@ -72,9 +68,7 @@ class _MyReportsState extends State<MyReports> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ReportDetailsScreen(
-          reportId: reportId,
-        ),
+        builder: (_) => ReportDetailsScreen(reportId: reportId),
       ),
     );
   }
@@ -219,10 +213,7 @@ class _MyReportsState extends State<MyReports> {
           IconButton(
             tooltip: 'Refresh',
             onPressed: isLoading ? null : _loadReports,
-            icon: const Icon(
-              Icons.refresh_rounded,
-              color: Color(0xFF2563EB),
-            ),
+            icon: const Icon(Icons.refresh_rounded, color: Color(0xFF2563EB)),
           ),
 
           const SizedBox(width: 6),
@@ -239,38 +230,26 @@ class _MyReportsState extends State<MyReports> {
 
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  18,
-                  18,
-                  18,
-                  30,
-                ),
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
 
                 sliver: SliverList(
-                  delegate: SliverChildListDelegate(
-                    [
-                      _headerCard(),
+                  delegate: SliverChildListDelegate([
+                    _headerCard(),
 
-                      const SizedBox(height: 22),
+                    const SizedBox(height: 22),
 
-                      if (isLoading)
-                        _loadingCard(),
+                    if (isLoading) _loadingCard(),
 
-                      if (!isLoading &&
-                          errorMessage != null)
-                        _errorCard(),
+                    if (!isLoading && errorMessage != null) _errorCard(),
 
-                      if (!isLoading &&
-                          errorMessage == null &&
-                          reports.isEmpty)
-                        _emptyCard(),
+                    if (!isLoading && errorMessage == null && reports.isEmpty)
+                      _emptyCard(),
 
-                      if (!isLoading &&
-                          errorMessage == null &&
-                          reports.isNotEmpty)
-                        _reportsList(),
-                    ],
-                  ),
+                    if (!isLoading &&
+                        errorMessage == null &&
+                        reports.isNotEmpty)
+                      _reportsList(),
+                  ]),
                 ),
               ),
             ],
@@ -293,11 +272,7 @@ class _MyReportsState extends State<MyReports> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF1D4ED8),
-            Color(0xFF2563EB),
-            Color(0xFF3B82F6),
-          ],
+          colors: [Color(0xFF1D4ED8), Color(0xFF2563EB), Color(0xFF3B82F6)],
         ),
 
         borderRadius: BorderRadius.circular(24),
@@ -333,8 +308,7 @@ class _MyReportsState extends State<MyReports> {
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
 
               children: [
                 const Text(
@@ -399,13 +373,11 @@ class _MyReportsState extends State<MyReports> {
 
       children: [
         Row(
-          mainAxisAlignment:
-              MainAxisAlignment.spaceBetween,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
           children: [
             Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
 
               children: [
                 const Text(
@@ -431,17 +403,12 @@ class _MyReportsState extends State<MyReports> {
             ),
 
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 11,
-                vertical: 7,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
 
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: const Color(0xFFE3E8F2),
-                ),
+                border: Border.all(color: const Color(0xFFE3E8F2)),
               ),
 
               child: Row(
@@ -471,9 +438,7 @@ class _MyReportsState extends State<MyReports> {
         const SizedBox(height: 14),
 
         for (final report in reports)
-          _reportCard(
-            Map<String, dynamic>.from(report),
-          ),
+          _reportCard(Map<String, dynamic>.from(report)),
       ],
     );
   }
@@ -482,33 +447,21 @@ class _MyReportsState extends State<MyReports> {
   // REPORT CARD
   // ============================================================
 
-  Widget _reportCard(
-    Map<String, dynamic> report,
-  ) {
-    final title =
-        report['title']?.toString() ??
-            'Untitled Report';
+  Widget _reportCard(Map<String, dynamic> report) {
+    final title = report['title']?.toString() ?? 'Untitled Report';
 
     final category =
         report['category_name']?.toString() ??
-            report['category']?.toString() ??
-            'General';
+        report['category']?.toString() ??
+        'General';
 
-    final status =
-        report['status']?.toString() ??
-            'Pending';
+    final status = report['status']?.toString() ?? 'Pending';
 
-    final city =
-        report['city']?.toString() ?? '';
+    final city = report['city']?.toString() ?? '';
 
-    final state =
-        report['state']?.toString() ?? '';
+    final state = report['state']?.toString() ?? '';
 
-    final score =
-        int.tryParse(
-              report['risk_score']?.toString() ?? '0',
-            ) ??
-            0;
+    final score = int.tryParse(report['risk_score']?.toString() ?? '0') ?? 0;
 
     String location = '';
 
@@ -533,9 +486,7 @@ class _MyReportsState extends State<MyReports> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(19),
 
-        border: Border.all(
-          color: const Color(0xFFE3E8F2),
-        ),
+        border: Border.all(color: const Color(0xFFE3E8F2)),
 
         boxShadow: [
           BoxShadow(
@@ -558,13 +509,11 @@ class _MyReportsState extends State<MyReports> {
             padding: const EdgeInsets.all(16),
 
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
 
               children: [
                 Row(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
 
                   children: [
                     Container(
@@ -573,8 +522,7 @@ class _MyReportsState extends State<MyReports> {
 
                       decoration: BoxDecoration(
                         color: const Color(0xFFEAF1FF),
-                        borderRadius:
-                            BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(14),
                       ),
 
                       child: const Icon(
@@ -588,15 +536,13 @@ class _MyReportsState extends State<MyReports> {
 
                     Expanded(
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
 
                         children: [
                           Text(
                             title,
                             maxLines: 2,
-                            overflow:
-                                TextOverflow.ellipsis,
+                            overflow: TextOverflow.ellipsis,
 
                             style: const TextStyle(
                               fontSize: 16,
@@ -613,16 +559,10 @@ class _MyReportsState extends State<MyReports> {
                             runSpacing: 6,
 
                             children: [
-                              _chip(
-                                category,
-                                Icons.category_outlined,
-                              ),
+                              _chip(category, Icons.category_outlined),
 
                               if (location.isNotEmpty)
-                                _chip(
-                                  location,
-                                  Icons.location_on_outlined,
-                                ),
+                                _chip(location, Icons.location_on_outlined),
                             ],
                           ),
                         ],
@@ -641,10 +581,7 @@ class _MyReportsState extends State<MyReports> {
 
                 const SizedBox(height: 15),
 
-                const Divider(
-                  height: 1,
-                  color: Color(0xFFEFF2F7),
-                ),
+                const Divider(height: 1, color: Color(0xFFEFF2F7)),
 
                 const SizedBox(height: 13),
 
@@ -683,15 +620,9 @@ class _MyReportsState extends State<MyReports> {
   // CHIP
   // ============================================================
 
-  Widget _chip(
-    String text,
-    IconData icon,
-  ) {
+  Widget _chip(String text, IconData icon) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 5,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
 
       decoration: BoxDecoration(
         color: const Color(0xFFF4F6FA),
@@ -702,17 +633,12 @@ class _MyReportsState extends State<MyReports> {
         mainAxisSize: MainAxisSize.min,
 
         children: [
-          Icon(
-            icon,
-            size: 13,
-            color: const Color(0xFF64748B),
-          ),
+          Icon(icon, size: 13, color: const Color(0xFF64748B)),
 
           const SizedBox(width: 4),
 
           ConstrainedBox(
-            constraints:
-                const BoxConstraints(maxWidth: 150),
+            constraints: const BoxConstraints(maxWidth: 150),
 
             child: Text(
               text,
@@ -742,10 +668,7 @@ class _MyReportsState extends State<MyReports> {
     required Color background,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 8,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
 
       decoration: BoxDecoration(
         color: background,
@@ -753,15 +676,10 @@ class _MyReportsState extends State<MyReports> {
       ),
 
       child: Row(
-        mainAxisAlignment:
-            MainAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
 
         children: [
-          Icon(
-            icon,
-            size: 15,
-            color: color,
-          ),
+          Icon(icon, size: 15, color: color),
 
           const SizedBox(width: 6),
 
@@ -797,9 +715,7 @@ class _MyReportsState extends State<MyReports> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFFE3E8F2),
-        ),
+        border: Border.all(color: const Color(0xFFE3E8F2)),
       ),
 
       child: const Column(
@@ -830,10 +746,7 @@ class _MyReportsState extends State<MyReports> {
           Text(
             'Please wait while we retrieve your submissions.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              color: Color(0xFF718096),
-            ),
+            style: TextStyle(fontSize: 12, color: Color(0xFF718096)),
           ),
         ],
       ),
@@ -847,19 +760,12 @@ class _MyReportsState extends State<MyReports> {
   Widget _emptyCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(
-        24,
-        35,
-        24,
-        35,
-      ),
+      padding: const EdgeInsets.fromLTRB(24, 35, 24, 35),
 
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFFE3E8F2),
-        ),
+        border: Border.all(color: const Color(0xFFE3E8F2)),
       ),
 
       child: Column(
@@ -906,10 +812,7 @@ class _MyReportsState extends State<MyReports> {
           const SizedBox(height: 18),
 
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 13,
-              vertical: 9,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
 
             decoration: BoxDecoration(
               color: const Color(0xFFF1F5FF),
@@ -956,9 +859,7 @@ class _MyReportsState extends State<MyReports> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFFF1D5D5),
-        ),
+        border: Border.all(color: const Color(0xFFF1D5D5)),
       ),
 
       child: Column(
@@ -993,8 +894,7 @@ class _MyReportsState extends State<MyReports> {
           const SizedBox(height: 7),
 
           Text(
-            errorMessage ??
-                'Something went wrong while loading your reports.',
+            errorMessage ?? 'Something went wrong while loading your reports.',
             textAlign: TextAlign.center,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
@@ -1012,29 +912,20 @@ class _MyReportsState extends State<MyReports> {
             onPressed: _loadReports,
 
             style: FilledButton.styleFrom(
-              backgroundColor:
-                  const Color(0xFF2563EB),
+              backgroundColor: const Color(0xFF2563EB),
 
-              padding: const EdgeInsets.symmetric(
-                horizontal: 18,
-                vertical: 12,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
 
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
 
-            icon: const Icon(
-              Icons.refresh_rounded,
-              size: 18,
-            ),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
 
             label: const Text(
               'Try Again',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-              ),
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
         ],

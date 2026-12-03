@@ -57,3 +57,11 @@ pubspec.yaml.backup
 
 # Generated Flutter platform files
 **/Flutter/ephemeral/
+
+# Local backup files
+*.bak
+*.auth-backup
+*.pre-statistics-backup
+
+# Local Supabase CLI metadata
+supabase/.temp/

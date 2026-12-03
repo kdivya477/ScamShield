@@ -2,12 +2,9 @@ import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 
 class ReportScam extends StatefulWidget {
-  final int userId;
+  final String userId;
 
-  const ReportScam({
-    super.key,
-    required this.userId,
-  });
+  const ReportScam({super.key, required this.userId});
 
   @override
   State<ReportScam> createState() => _ReportScamState();
@@ -16,88 +13,43 @@ class ReportScam extends StatefulWidget {
 class _ReportScamState extends State<ReportScam> {
   final _formKey = GlobalKey<FormState>();
 
-  final TextEditingController titleController =
-      TextEditingController();
+  final TextEditingController titleController = TextEditingController();
 
-  final TextEditingController descriptionController =
-      TextEditingController();
+  final TextEditingController descriptionController = TextEditingController();
 
-  final TextEditingController phoneController =
-      TextEditingController();
+  final TextEditingController phoneController = TextEditingController();
 
-  final TextEditingController websiteController =
-      TextEditingController();
+  final TextEditingController websiteController = TextEditingController();
 
-  final TextEditingController emailController =
-      TextEditingController();
+  final TextEditingController emailController = TextEditingController();
 
-  final TextEditingController upiController =
-      TextEditingController();
+  final TextEditingController upiController = TextEditingController();
 
-  final TextEditingController cityController =
-      TextEditingController();
+  final TextEditingController cityController = TextEditingController();
 
-  final TextEditingController stateController =
-      TextEditingController();
+  final TextEditingController stateController = TextEditingController();
 
-  final TextEditingController lossController =
-      TextEditingController();
+  final TextEditingController lossController = TextEditingController();
 
   int? selectedCategory;
 
   bool isLoading = false;
 
   final List<Map<String, dynamic>> categories = [
-    {
-      'id': 1,
-      'name': 'UPI Scam',
-      'icon': Icons.account_balance_wallet_rounded,
-    },
-    {
-      'id': 2,
-      'name': 'Fake Job',
-      'icon': Icons.work_outline_rounded,
-    },
-    {
-      'id': 3,
-      'name': 'Phishing',
-      'icon': Icons.phishing_rounded,
-    },
-    {
-      'id': 4,
-      'name': 'Fake Shopping',
-      'icon': Icons.shopping_bag_outlined,
-    },
-    {
-      'id': 5,
-      'name': 'Investment Scam',
-      'icon': Icons.trending_down_rounded,
-    },
-    {
-      'id': 6,
-      'name': 'Banking Scam',
-      'icon': Icons.account_balance_rounded,
-    },
-    {
-      'id': 7,
-      'name': 'OTP Scam',
-      'icon': Icons.password_rounded,
-    },
-    {
-      'id': 8,
-      'name': 'QR Code Scam',
-      'icon': Icons.qr_code_rounded,
-    },
+    {'id': 1, 'name': 'UPI Scam', 'icon': Icons.account_balance_wallet_rounded},
+    {'id': 2, 'name': 'Fake Job', 'icon': Icons.work_outline_rounded},
+    {'id': 3, 'name': 'Phishing', 'icon': Icons.phishing_rounded},
+    {'id': 4, 'name': 'Fake Shopping', 'icon': Icons.shopping_bag_outlined},
+    {'id': 5, 'name': 'Investment Scam', 'icon': Icons.trending_down_rounded},
+    {'id': 6, 'name': 'Banking Scam', 'icon': Icons.account_balance_rounded},
+    {'id': 7, 'name': 'OTP Scam', 'icon': Icons.password_rounded},
+    {'id': 8, 'name': 'QR Code Scam', 'icon': Icons.qr_code_rounded},
     {
       'id': 9,
       'name': 'Social Media Scam',
       'icon': Icons.people_outline_rounded,
     },
-    {
-      'id': 10,
-      'name': 'Other',
-      'icon': Icons.more_horiz_rounded,
-    },
+    {'id': 10, 'name': 'Other', 'icon': Icons.more_horiz_rounded},
   ];
 
   // ============================================================
@@ -110,10 +62,7 @@ class _ReportScamState extends State<ReportScam> {
     }
 
     if (selectedCategory == null) {
-      _showMessage(
-        'Please select a scam category.',
-        const Color(0xFFDC2626),
-      );
+      _showMessage('Please select a scam category.', const Color(0xFFDC2626));
       return;
     }
 
@@ -122,42 +71,33 @@ class _ReportScamState extends State<ReportScam> {
     });
 
     try {
-      final double? lossAmount =
-          lossController.text.trim().isEmpty
-              ? null
-              : double.tryParse(
-                  lossController.text.trim(),
-                );
+      final double? lossAmount = lossController.text.trim().isEmpty
+          ? null
+          : double.tryParse(lossController.text.trim());
 
       final response = await ApiService.createReport(
         userId: widget.userId,
         categoryId: selectedCategory!,
         title: titleController.text.trim(),
         description: descriptionController.text.trim(),
-        phoneNumber:
-            phoneController.text.trim().isEmpty
-                ? null
-                : phoneController.text.trim(),
-        website:
-            websiteController.text.trim().isEmpty
-                ? null
-                : websiteController.text.trim(),
-        email:
-            emailController.text.trim().isEmpty
-                ? null
-                : emailController.text.trim(),
-        upiId:
-            upiController.text.trim().isEmpty
-                ? null
-                : upiController.text.trim(),
-        city:
-            cityController.text.trim().isEmpty
-                ? null
-                : cityController.text.trim(),
-        state:
-            stateController.text.trim().isEmpty
-                ? null
-                : stateController.text.trim(),
+        phoneNumber: phoneController.text.trim().isEmpty
+            ? null
+            : phoneController.text.trim(),
+        website: websiteController.text.trim().isEmpty
+            ? null
+            : websiteController.text.trim(),
+        email: emailController.text.trim().isEmpty
+            ? null
+            : emailController.text.trim(),
+        upiId: upiController.text.trim().isEmpty
+            ? null
+            : upiController.text.trim(),
+        city: cityController.text.trim().isEmpty
+            ? null
+            : cityController.text.trim(),
+        state: stateController.text.trim().isEmpty
+            ? null
+            : stateController.text.trim(),
         lossAmount: lossAmount,
       );
 
@@ -252,9 +192,7 @@ class _ReportScamState extends State<ReportScam> {
                     ),
                     child: const Text(
                       'Done',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                 ),
@@ -295,17 +233,13 @@ class _ReportScamState extends State<ReportScam> {
               color: Colors.white,
             ),
             const SizedBox(width: 10),
-            Expanded(
-              child: Text(message),
-            ),
+            Expanded(child: Text(message)),
           ],
         ),
         backgroundColor: color,
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     );
   }
@@ -317,21 +251,12 @@ class _ReportScamState extends State<ReportScam> {
   Widget _buildHeader() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(
-        24,
-        26,
-        24,
-        28,
-      ),
+      padding: const EdgeInsets.fromLTRB(24, 26, 24, 28),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF1D4ED8),
-            Color(0xFF2563EB),
-            Color(0xFF3B82F6),
-          ],
+          colors: [Color(0xFF1D4ED8), Color(0xFF2563EB), Color(0xFF3B82F6)],
         ),
         borderRadius: BorderRadius.only(
           bottomLeft: Radius.circular(30),
@@ -346,9 +271,7 @@ class _ReportScamState extends State<ReportScam> {
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.16),
               shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.25),
-              ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
             ),
             child: const Icon(
               Icons.report_problem_rounded,
@@ -378,16 +301,11 @@ class _ReportScamState extends State<ReportScam> {
           ),
           const SizedBox(height: 18),
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 13,
-              vertical: 9,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(30),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.16),
-              ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
@@ -418,41 +336,24 @@ class _ReportScamState extends State<ReportScam> {
   // INPUT DECORATION
   // ============================================================
 
-  InputDecoration _inputDecoration(
-    String hint,
-    IconData icon,
-  ) {
+  InputDecoration _inputDecoration(String hint, IconData icon) {
     return InputDecoration(
       hintText: hint,
-      prefixIcon: Icon(
-        icon,
-        color: const Color(0xFF64748B),
-        size: 21,
-      ),
+      prefixIcon: Icon(icon, color: const Color(0xFF64748B), size: 21),
       filled: true,
       fillColor: const Color(0xFFF8FAFC),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 16,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(13),
-        borderSide: const BorderSide(
-          color: Color(0xFFDCE3EC),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFDCE3EC)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(13),
-        borderSide: const BorderSide(
-          color: Color(0xFFDCE3EC),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFDCE3EC)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(13),
-        borderSide: const BorderSide(
-          color: Color(0xFF2563EB),
-          width: 1.5,
-        ),
+        borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
       ),
     );
   }
@@ -473,13 +374,10 @@ class _ReportScamState extends State<ReportScam> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(21),
-        border: Border.all(
-          color: const Color(0xFFDCE6F7),
-        ),
+        border: Border.all(color: const Color(0xFFDCE6F7)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF2563EB)
-                .withValues(alpha: 0.055),
+            color: const Color(0xFF2563EB).withValues(alpha: 0.055),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -499,10 +397,7 @@ class _ReportScamState extends State<ReportScam> {
           const SizedBox(height: 5),
           Text(
             subtitle,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Color(0xFF718096),
-            ),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF718096)),
           ),
           const SizedBox(height: 18),
           child,
@@ -536,10 +431,7 @@ class _ReportScamState extends State<ReportScam> {
               const SizedBox(width: 10),
               Text(
                 category['name'] as String,
-                style: const TextStyle(
-                  color: Color(0xFF334155),
-                  fontSize: 14,
-                ),
+                style: const TextStyle(color: Color(0xFF334155), fontSize: 14),
               ),
             ],
           ),
@@ -580,20 +472,13 @@ class _ReportScamState extends State<ReportScam> {
                 ),
               )
             : const Row(
-                mainAxisAlignment:
-                    MainAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.send_rounded,
-                    size: 20,
-                  ),
+                  Icon(Icons.send_rounded, size: 20),
                   SizedBox(width: 9),
                   Text(
                     'Submit Scam Report',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
@@ -636,11 +521,7 @@ class _ReportScamState extends State<ReportScam> {
         titleSpacing: 18,
         title: const Row(
           children: [
-            Icon(
-              Icons.shield_rounded,
-              color: Color(0xFF2563EB),
-              size: 25,
-            ),
+            Icon(Icons.shield_rounded, color: Color(0xFF2563EB), size: 25),
             SizedBox(width: 9),
             Text(
               'Scam Report',
@@ -658,12 +539,7 @@ class _ReportScamState extends State<ReportScam> {
           children: [
             _buildHeader(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                18,
-                20,
-                18,
-                30,
-              ),
+              padding: const EdgeInsets.fromLTRB(18, 20, 18, 30),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -674,8 +550,7 @@ class _ReportScamState extends State<ReportScam> {
 
                     _buildSectionCard(
                       title: 'What happened?',
-                      subtitle:
-                          'Give us the main details of the scam.',
+                      subtitle: 'Give us the main details of the scam.',
                       child: Column(
                         children: [
                           _buildCategoryDropdown(),
@@ -686,12 +561,9 @@ class _ReportScamState extends State<ReportScam> {
                             decoration: _inputDecoration(
                               'Report title',
                               Icons.title_rounded,
-                            ).copyWith(
-                              counterText: '',
-                            ),
+                            ).copyWith(counterText: ''),
                             validator: (value) {
-                              final title =
-                                  value?.trim() ?? '';
+                              final title = value?.trim() ?? '';
 
                               if (title.isEmpty) {
                                 return 'Please enter a title';
@@ -710,21 +582,19 @@ class _ReportScamState extends State<ReportScam> {
                           ),
                           const SizedBox(height: 14),
                           TextFormField(
-                            controller:
-                                descriptionController,
+                            controller: descriptionController,
                             maxLines: 5,
                             maxLength: 5000,
                             decoration:
                                 _inputDecoration(
-                              'Describe what happened',
-                              Icons.description_outlined,
-                            ).copyWith(
-                              alignLabelWithHint: true,
-                              counterText: '',
-                            ),
+                                  'Describe what happened',
+                                  Icons.description_outlined,
+                                ).copyWith(
+                                  alignLabelWithHint: true,
+                                  counterText: '',
+                                ),
                             validator: (value) {
-                              final description =
-                                  value?.trim() ?? '';
+                              final description = value?.trim() ?? '';
 
                               if (description.isEmpty) {
                                 return 'Please describe the scam';
@@ -748,7 +618,6 @@ class _ReportScamState extends State<ReportScam> {
                     // ==================================================
                     // SCAM DETAILS
                     // ==================================================
-
                     _buildSectionCard(
                       title: 'Scam details',
                       subtitle:
@@ -757,10 +626,8 @@ class _ReportScamState extends State<ReportScam> {
                         children: [
                           TextFormField(
                             controller: phoneController,
-                            keyboardType:
-                                TextInputType.phone,
-                            decoration:
-                                _inputDecoration(
+                            keyboardType: TextInputType.phone,
+                            decoration: _inputDecoration(
                               'Phone number',
                               Icons.phone_outlined,
                             ),
@@ -768,10 +635,8 @@ class _ReportScamState extends State<ReportScam> {
                           const SizedBox(height: 13),
                           TextFormField(
                             controller: websiteController,
-                            keyboardType:
-                                TextInputType.url,
-                            decoration:
-                                _inputDecoration(
+                            keyboardType: TextInputType.url,
+                            decoration: _inputDecoration(
                               'Website URL',
                               Icons.language_rounded,
                             ),
@@ -779,10 +644,8 @@ class _ReportScamState extends State<ReportScam> {
                           const SizedBox(height: 13),
                           TextFormField(
                             controller: emailController,
-                            keyboardType:
-                                TextInputType.emailAddress,
-                            decoration:
-                                _inputDecoration(
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: _inputDecoration(
                               'Email address',
                               Icons.email_outlined,
                             ),
@@ -790,11 +653,9 @@ class _ReportScamState extends State<ReportScam> {
                           const SizedBox(height: 13),
                           TextFormField(
                             controller: upiController,
-                            decoration:
-                                _inputDecoration(
+                            decoration: _inputDecoration(
                               'UPI ID',
-                              Icons
-                                  .account_balance_wallet_outlined,
+                              Icons.account_balance_wallet_outlined,
                             ),
                           ),
                         ],
@@ -804,7 +665,6 @@ class _ReportScamState extends State<ReportScam> {
                     // ==================================================
                     // LOCATION & LOSS
                     // ==================================================
-
                     _buildSectionCard(
                       title: 'Location & loss',
                       subtitle:
@@ -815,23 +675,18 @@ class _ReportScamState extends State<ReportScam> {
                             children: [
                               Expanded(
                                 child: TextFormField(
-                                  controller:
-                                      cityController,
-                                  decoration:
-                                      _inputDecoration(
+                                  controller: cityController,
+                                  decoration: _inputDecoration(
                                     'City',
-                                    Icons
-                                        .location_city_outlined,
+                                    Icons.location_city_outlined,
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: TextFormField(
-                                  controller:
-                                      stateController,
-                                  decoration:
-                                      _inputDecoration(
+                                  controller: stateController,
+                                  decoration: _inputDecoration(
                                     'State',
                                     Icons.map_outlined,
                                   ),
@@ -842,13 +697,10 @@ class _ReportScamState extends State<ReportScam> {
                           const SizedBox(height: 13),
                           TextFormField(
                             controller: lossController,
-                            keyboardType:
-                                const TextInputType
-                                    .numberWithOptions(
+                            keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
-                            decoration:
-                                _inputDecoration(
+                            decoration: _inputDecoration(
                               'Financial loss (optional)',
                               Icons.currency_rupee_rounded,
                             ),
@@ -860,23 +712,17 @@ class _ReportScamState extends State<ReportScam> {
                     // ==================================================
                     // REVIEW INFORMATION
                     // ==================================================
-
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(15),
-                      margin:
-                          const EdgeInsets.only(bottom: 16),
+                      margin: const EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
                         color: const Color(0xFFEFF6FF),
-                        borderRadius:
-                            BorderRadius.circular(14),
-                        border: Border.all(
-                          color: const Color(0xFFBFDBFE),
-                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFBFDBFE)),
                       ),
                       child: const Row(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
                             Icons.info_outline_rounded,
@@ -901,12 +747,10 @@ class _ReportScamState extends State<ReportScam> {
                     // ==================================================
                     // SUBMIT
                     // ==================================================
-
                     _buildSubmitButton(),
                     const SizedBox(height: 18),
                     const Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
                           Icons.verified_user_outlined,

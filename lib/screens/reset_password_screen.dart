@@ -1,10 +1,5 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-
-import '../services/api_service.dart';
-import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   final String email;
@@ -17,8 +12,6 @@ class ResetPasswordScreen extends StatefulWidget {
 
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
-
-  final TextEditingController codeController = TextEditingController();
 
   final TextEditingController passwordController = TextEditingController();
 
@@ -34,80 +27,61 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   // ============================================================
 
   Future<void> resetPassword() async {
-    if (!_formKey.currentState!.validate()) {
+    if (!_formKey.currentState!.validate()) return;
+
+    final client = Supabase.instance.client;
+
+    if (client.auth.currentSession == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your recovery session has expired. Request a new recovery email.',
+          ),
+        ),
+      );
       return;
     }
 
-    setState(() {
-      isLoading = true;
-    });
+    setState(() => isLoading = true);
 
     try {
-      final String url = '${ApiService.baseUrl}/auth/reset_password.php';
-
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: {
-          'email': widget.email,
-          'reset_code': codeController.text.trim(),
-          'new_password': passwordController.text,
-        },
+      await client.auth.updateUser(
+        UserAttributes(password: passwordController.text),
       );
 
-      if (!mounted) return;
-
-      final Map<String, dynamic> result = jsonDecode(response.body);
-
-      if (response.statusCode == 200 && result['success'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result['message']?.toString() ?? 'Password reset successfully.',
-            ),
-            backgroundColor: const Color(0xFF16A34A),
-            behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-
-        Navigator.pop(context);
-        Navigator.pop(context);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result['message']?.toString() ?? 'Unable to reset password.',
-            ),
-            backgroundColor: const Color(0xFFDC2626),
-            behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-      }
-    } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Unable to connect to server.'),
-          backgroundColor: Color(0xFFDC2626),
+          content: Text('Password updated successfully. Please sign in again.'),
+          backgroundColor: Color(0xFF16A34A),
           behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.all(16),
+        ),
+      );
+
+      await client.auth.signOut();
+
+      if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to update password. Please try again.'),
+          backgroundColor: Color(0xFFDC2626),
         ),
       );
     } finally {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-        });
-      }
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
@@ -158,7 +132,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
   @override
   void dispose() {
-    codeController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
     super.dispose();
@@ -449,49 +422,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
                                     const SizedBox(height: 25),
 
-                                    // ==================================
-                                    // RESET CODE
-                                    // ==================================
-                                    TextFormField(
-                                      controller: codeController,
-                                      keyboardType: TextInputType.number,
-                                      maxLength: 6,
-                                      textAlign: TextAlign.center,
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.digitsOnly,
-                                        LengthLimitingTextInputFormatter(6),
-                                      ],
-                                      style: const TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 8,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                      decoration: fieldDecoration(
-                                        label: 'Reset Code',
-                                        hint: '000000',
-                                        icon: Icons.pin_rounded,
-                                      ).copyWith(counterText: ''),
-                                      validator: (value) {
-                                        final code = value?.trim() ?? '';
-
-                                        if (code.isEmpty) {
-                                          return 'Please enter the reset code';
-                                        }
-
-                                        if (!RegExp(
-                                          r'^\d{6}$',
-                                        ).hasMatch(code)) {
-                                          return 'Code must contain exactly 6 digits';
-                                        }
-
-                                        return null;
-                                      },
-                                    ),
-
-                                    const SizedBox(height: 20),
-
-                                    // ==================================
                                     // NEW PASSWORD
                                     // ==================================
                                     TextFormField(

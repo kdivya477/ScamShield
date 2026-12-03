@@ -1,6 +1,6 @@
 class ScamReport {
   final int? id;
-  final int userId;
+  final String userId;
   final int categoryId;
 
   final String title;
