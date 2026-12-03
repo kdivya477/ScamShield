@@ -44,3 +44,16 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 pubspec.yaml.backup
+
+# Local backups and secrets
+*.backup
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.keystore
+*.jks
+
+# Generated Flutter platform files
+**/Flutter/ephemeral/

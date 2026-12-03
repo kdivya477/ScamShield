@@ -7,8 +7,7 @@ class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
 
   @override
-  State<ReportsScreen> createState() =>
-      _ReportsScreenState();
+  State<ReportsScreen> createState() => _ReportsScreenState();
 }
 
 class _ReportsScreenState extends State<ReportsScreen> {
@@ -29,9 +28,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
     _loadReports();
 
-    _searchController.addListener(
-      _applyFilters,
-    );
+    _searchController.addListener(_applyFilters);
   }
 
   @override
@@ -39,6 +36,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _searchController.dispose();
     super.dispose();
   }
+
+  // ============================================================
+  // LOAD REPORTS
+  // ============================================================
 
   void _loadReports() {
     _reportsFuture = ApiService.getReports();
@@ -49,46 +50,35 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _applyFilters();
   }
 
+  // ============================================================
+  // FILTER REPORTS
+  // ============================================================
+
   void _applyFilters() {
-    final search =
-        _searchController.text.trim().toLowerCase();
+    final search = _searchController.text.trim().toLowerCase();
 
     final filtered = _allReports.where((report) {
       if (report is! Map) {
         return false;
       }
 
-      final data =
-          Map<String, dynamic>.from(report);
+      final data = Map<String, dynamic>.from(report);
 
       final title =
-          data['title']
-                  ?.toString()
-                  .toLowerCase() ??
-              '';
+          data['title']?.toString().toLowerCase() ?? '';
 
       final description =
-          data['description']
-                  ?.toString()
-                  .toLowerCase() ??
-              '';
+          data['description']?.toString().toLowerCase() ?? '';
 
       final category =
-          (data['category_name'] ??
-                  data['category'] ??
-                  '')
+          (data['category_name'] ?? data['category'] ?? '')
               .toString()
               .toLowerCase();
 
       final status =
-          data['status']
-                  ?.toString()
-                  .toLowerCase() ??
-              '';
+          data['status']?.toString().toLowerCase() ?? '';
 
-      final riskScore = _toInt(
-        data['risk_score'],
-      );
+      final riskScore = _toInt(data['risk_score']);
 
       final matchesSearch =
           search.isEmpty ||
@@ -98,19 +88,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
       final matchesStatus =
           _selectedStatus == 'All' ||
-          status ==
-              _selectedStatus.toLowerCase();
+          status == _selectedStatus.toLowerCase();
 
       final matchesRisk =
           _selectedRisk == 'All' ||
-          _matchesRisk(
-            riskScore,
-            _selectedRisk,
-          );
+          _matchesRisk(riskScore, _selectedRisk);
 
-      return matchesSearch &&
-          matchesStatus &&
-          matchesRisk;
+      return matchesSearch && matchesStatus && matchesRisk;
     }).toList();
 
     if (!mounted) {
@@ -136,63 +120,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
       return value.toInt();
     }
 
-    return int.tryParse(
-          value.toString(),
-        ) ??
-        double.tryParse(
-              value.toString(),
-            )?.toInt() ??
+    return int.tryParse(value.toString()) ??
+        double.tryParse(value.toString())?.toInt() ??
         0;
   }
 
-  Future<void> _refresh() async {
-    setState(() {
-      _loadReports();
-    });
-
-    try {
-      final reports = await _reportsFuture;
-
-      if (!mounted) return;
-
-      setState(() {
-        _setReports(reports);
-      });
-    } catch (_) {
-      if (!mounted) return;
-
-      setState(() {});
-    }
-  }
-
-  void _openReportDetails(int reportId) {
-    if (reportId <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Unable to open report details.',
-          ),
-        ),
-      );
-
-      return;
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            ReportDetailsScreen(
-          reportId: reportId,
-        ),
-      ),
-    );
-  }
-
-  bool _matchesRisk(
-    int score,
-    String risk,
-  ) {
+  bool _matchesRisk(int score, String risk) {
     switch (risk) {
       case 'Low':
         return score < 25;
@@ -210,6 +143,71 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return true;
     }
   }
+
+  // ============================================================
+  // REFRESH
+  // ============================================================
+
+  Future<void> _refresh() async {
+    setState(() {
+      _loadReports();
+    });
+
+    try {
+      final reports = await _reportsFuture;
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _setReports(reports);
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {});
+    }
+  }
+
+  // ============================================================
+  // OPEN REPORT DETAILS
+  // ============================================================
+
+  void _openReportDetails(int reportId) {
+    if (reportId <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Unable to open report details.',
+          ),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      );
+
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ReportDetailsScreen(
+          reportId: reportId,
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // STATUS HELPERS
+  // ============================================================
 
   String _getStatusText(String status) {
     switch (status.toLowerCase()) {
@@ -230,61 +228,159 @@ class _ReportsScreenState extends State<ReportsScreen> {
   IconData _getStatusIcon(String status) {
     switch (status.toLowerCase()) {
       case 'verified':
-        return Icons.verified;
+        return Icons.verified_rounded;
 
       case 'pending':
-        return Icons.hourglass_top;
+        return Icons.hourglass_top_rounded;
 
       case 'rejected':
-        return Icons.cancel;
+        return Icons.cancel_rounded;
 
       default:
-        return Icons.info_outline;
+        return Icons.info_outline_rounded;
     }
   }
 
   Color _getStatusColor(String status) {
     switch (status.toLowerCase()) {
       case 'verified':
-        return Colors.green;
+        return const Color(0xFF16A34A);
 
       case 'pending':
-        return Colors.orange;
+        return const Color(0xFFD97706);
 
       case 'rejected':
-        return Colors.red;
+        return const Color(0xFFDC2626);
 
       default:
-        return Colors.grey;
+        return const Color(0xFF64748B);
     }
   }
+
+  // ============================================================
+  // RISK HELPERS
+  // ============================================================
+
+  String _getRiskLevel(int score) {
+    if (score >= 75) {
+      return 'Critical';
+    }
+
+    if (score >= 50) {
+      return 'High';
+    }
+
+    if (score >= 25) {
+      return 'Moderate';
+    }
+
+    return 'Low';
+  }
+
+  Color _getRiskColor(int score) {
+    if (score >= 75) {
+      return const Color(0xFFB91C1C);
+    }
+
+    if (score >= 50) {
+      return const Color(0xFFDC2626);
+    }
+
+    if (score >= 25) {
+      return const Color(0xFFD97706);
+    }
+
+    return const Color(0xFF16A34A);
+  }
+
+  Color _getRiskBackground(int score) {
+    if (score >= 75) {
+      return const Color(0xFFFEE2E2);
+    }
+
+    if (score >= 50) {
+      return const Color(0xFFFEF2F2);
+    }
+
+    if (score >= 25) {
+      return const Color(0xFFFFF7ED);
+    }
+
+    return const Color(0xFFF0FDF4);
+  }
+
+  // ============================================================
+  // BUILD
+  // ============================================================
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF1F5FB),
+
       appBar: AppBar(
-        title: const Text(
-          'Scam Reports',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
+        backgroundColor: Colors.white,
+        elevation: 0,
+        surfaceTintColor: Colors.white,
+        titleSpacing: 18,
+
+        leading: Container(
+          margin: const EdgeInsets.only(
+            left: 12,
+            top: 8,
+            bottom: 8,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEFF6FF),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(
+            Icons.shield_rounded,
+            color: Color(0xFF2563EB),
           ),
         ),
+
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Scam Reports',
+              style: TextStyle(
+                color: Color(0xFF172033),
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              'Community scam intelligence',
+              style: TextStyle(
+                color: Color(0xFF718096),
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+
         actions: [
           IconButton(
-            onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
+            onPressed: _refresh,
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: Color(0xFF334155),
+            ),
           ),
+          const SizedBox(width: 6),
         ],
       ),
+
       body: FutureBuilder<List<dynamic>>(
         future: _reportsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState ==
               ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
+            return _buildLoading();
           }
 
           if (snapshot.hasError) {
@@ -293,17 +389,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
             );
           }
 
-          final reports =
-              snapshot.data ?? [];
+          final reports = snapshot.data ?? [];
 
-          // IMPORTANT:
-          // Always update the filtered list
-          // when fresh API data arrives.
           if (_allReports.length != reports.length ||
               _allReports != reports) {
-            WidgetsBinding.instance
-                .addPostFrameCallback((_) {
-              if (!mounted) return;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) {
+                return;
+              }
 
               _setReports(reports);
             });
@@ -311,8 +404,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
           return Column(
             children: [
+              _buildTopHeader(),
               _buildSearchAndFilters(),
-
               Expanded(
                 child: _buildReportsList(),
               ),
@@ -323,76 +416,161 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
-  Widget _buildError(String message) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.error_outline,
-              size: 60,
-            ),
-            const SizedBox(height: 15),
-            const Text(
-              'Unable to load reports',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: () {
-                setState(() {
-                  _loadReports();
-                });
-              },
-              icon: const Icon(Icons.refresh),
-              label: const Text('Try Again'),
-            ),
+  // ============================================================
+  // TOP HEADER
+  // ============================================================
+
+  Widget _buildTopHeader() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(
+        16,
+        14,
+        16,
+        4,
+      ),
+      padding: const EdgeInsets.all(20),
+
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF1D4ED8),
+            Color(0xFF2563EB),
+            Color(0xFF3B82F6),
           ],
         ),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF2563EB)
+                .withValues(alpha: 0.20),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.22),
+              ),
+            ),
+
+            child: const Icon(
+              Icons.report_problem_rounded,
+              color: Colors.white,
+              size: 28,
+            ),
+          ),
+
+          const SizedBox(width: 14),
+
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Stay informed. Stay protected.',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+
+                SizedBox(height: 5),
+
+                Text(
+                  'Browse scam reports shared by the ScamShield community.',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
+
+  // ============================================================
+  // SEARCH + FILTERS
+  // ============================================================
 
   Widget _buildSearchAndFilters() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         16,
-        16,
+        12,
         16,
         8,
       ),
       child: Column(
         children: [
-          TextField(
-            controller: _searchController,
-            decoration: InputDecoration(
-              hintText: 'Search scam reports...',
-              prefixIcon:
-                  const Icon(Icons.search),
-              suffixIcon:
-                  _searchController.text.isNotEmpty
-                      ? IconButton(
-                          onPressed: () {
-                            _searchController.clear();
-                          },
-                          icon:
-                              const Icon(Icons.clear),
-                        )
-                      : null,
-              border: OutlineInputBorder(
-                borderRadius:
-                    BorderRadius.circular(12),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: const Color(0xFFE2E8F0),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+
+            child: TextField(
+              controller: _searchController,
+
+              decoration: InputDecoration(
+                hintText: 'Search reports...',
+
+                hintStyle: const TextStyle(
+                  color: Color(0xFF94A3B8),
+                ),
+
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: Color(0xFF2563EB),
+                ),
+
+                suffixIcon:
+                    _searchController.text.isNotEmpty
+                        ? IconButton(
+                            onPressed: () {
+                              _searchController.clear();
+                            },
+                            icon: const Icon(
+                              Icons.clear_rounded,
+                              color: Color(0xFF64748B),
+                            ),
+                          )
+                        : null,
+
+                border: InputBorder.none,
+
+                contentPadding:
+                    const EdgeInsets.symmetric(
+                  vertical: 17,
+                  horizontal: 8,
+                ),
               ),
             ),
           ),
@@ -402,35 +580,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
           Row(
             children: [
               Expanded(
-                child:
-                    DropdownButtonFormField<String>(
-                  initialValue: _selectedStatus,
-                  decoration:
-                      const InputDecoration(
-                    labelText: 'Status',
-                    border:
-                        OutlineInputBorder(),
-                  ),
+                child: _buildFilterDropdown(
+                  label: 'Status',
+                  icon: Icons.tune_rounded,
+                  value: _selectedStatus,
                   items: const [
-                    DropdownMenuItem(
-                      value: 'All',
-                      child: Text('All'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Verified',
-                      child: Text('Verified'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Pending',
-                      child: Text('Pending'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Rejected',
-                      child: Text('Rejected'),
-                    ),
+                    'All',
+                    'Verified',
+                    'Pending',
+                    'Rejected',
                   ],
                   onChanged: (value) {
-                    if (value == null) return;
+                    if (value == null) {
+                      return;
+                    }
 
                     setState(() {
                       _selectedStatus = value;
@@ -444,39 +607,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
               const SizedBox(width: 10),
 
               Expanded(
-                child:
-                    DropdownButtonFormField<String>(
-                  initialValue: _selectedRisk,
-                  decoration:
-                      const InputDecoration(
-                    labelText: 'Risk',
-                    border:
-                        OutlineInputBorder(),
-                  ),
+                child: _buildFilterDropdown(
+                  label: 'Risk',
+                  icon: Icons.warning_amber_rounded,
+                  value: _selectedRisk,
                   items: const [
-                    DropdownMenuItem(
-                      value: 'All',
-                      child: Text('All'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Low',
-                      child: Text('Low'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Moderate',
-                      child: Text('Moderate'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'High',
-                      child: Text('High'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Critical',
-                      child: Text('Critical'),
-                    ),
+                    'All',
+                    'Low',
+                    'Moderate',
+                    'High',
+                    'Critical',
                   ],
                   onChanged: (value) {
-                    if (value == null) return;
+                    if (value == null) {
+                      return;
+                    }
 
                     setState(() {
                       _selectedRisk = value;
@@ -493,27 +638,89 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  Widget _buildFilterDropdown({
+    required String label,
+    required IconData icon,
+    required String value,
+    required List<String> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFFE2E8F0),
+        ),
+      ),
+
+      child: DropdownButtonFormField<String>(
+        initialValue: value,
+        isExpanded: true,
+
+        icon: const Icon(
+          Icons.keyboard_arrow_down_rounded,
+          color: Color(0xFF64748B),
+        ),
+
+        decoration: InputDecoration(
+          labelText: label,
+
+          prefixIcon: Icon(
+            icon,
+            color: const Color(0xFF2563EB),
+            size: 20,
+          ),
+
+          border: InputBorder.none,
+
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 5,
+          ),
+        ),
+
+        items: items.map((item) {
+          return DropdownMenuItem<String>(
+            value: item,
+
+            child: Text(
+              item,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          );
+        }).toList(),
+
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+  // ============================================================
+  // REPORT LIST
+  // ============================================================
+
   Widget _buildReportsList() {
     if (_allReports.isEmpty) {
       return RefreshIndicator(
         onRefresh: _refresh,
+
         child: ListView(
           physics:
               const AlwaysScrollableScrollPhysics(),
-          children: const [
-            SizedBox(height: 150),
-            Icon(
-              Icons.description_outlined,
-              size: 70,
-            ),
-            SizedBox(height: 15),
-            Center(
-              child: Text(
-                'No scam reports available.',
-                style: TextStyle(
-                  fontSize: 18,
-                ),
-              ),
+
+          children: [
+            const SizedBox(height: 70),
+
+            _buildEmptyState(
+              icon: Icons.description_outlined,
+              title: 'No scam reports yet',
+              message:
+                  'There are currently no reports available.',
             ),
           ],
         ),
@@ -522,27 +729,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
     if (_filteredReports.isEmpty) {
       return ListView(
-        children: const [
-          SizedBox(height: 100),
-          Icon(
-            Icons.search_off,
-            size: 70,
-          ),
-          SizedBox(height: 15),
-          Center(
-            child: Text(
-              'No matching reports found.',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          SizedBox(height: 8),
-          Center(
-            child: Text(
-              'Try changing your search or filters.',
-            ),
+        physics:
+            const AlwaysScrollableScrollPhysics(),
+
+        children: [
+          const SizedBox(height: 60),
+
+          _buildEmptyState(
+            icon: Icons.search_off_rounded,
+            title: 'No matching reports',
+            message:
+                'Try changing your search or filters.',
           ),
         ],
       );
@@ -550,16 +747,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
     return RefreshIndicator(
       onRefresh: _refresh,
+
       child: ListView.builder(
         physics:
             const AlwaysScrollableScrollPhysics(),
+
         padding: const EdgeInsets.fromLTRB(
           16,
-          8,
+          6,
           16,
-          16,
+          24,
         ),
+
         itemCount: _filteredReports.length,
+
         itemBuilder: (context, index) {
           final report =
               Map<String, dynamic>.from(
@@ -574,8 +775,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   'Unknown Scam';
 
           final description =
-              report['description']
-                      ?.toString() ??
+              report['description']?.toString() ??
                   '';
 
           final category =
@@ -604,6 +804,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  // ============================================================
+  // REPORT CARD
+  // ============================================================
+
   Widget _buildReportCard({
     required int reportId,
     required String title,
@@ -615,125 +819,517 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final statusColor =
         _getStatusColor(status);
 
-    return Card(
-      margin:
-          const EdgeInsets.only(bottom: 15),
-      elevation: 3,
-      child: InkWell(
-        onTap: () {
-          _openReportDetails(reportId);
-        },
-        borderRadius:
-            BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.report_problem,
-                    size: 38,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style:
-                          const TextStyle(
-                        fontSize: 18,
-                        fontWeight:
-                            FontWeight.bold,
+    final riskColor =
+        _getRiskColor(riskScore);
+
+    final riskBackground =
+        _getRiskBackground(riskScore);
+
+    final riskLevel =
+        _getRiskLevel(riskScore);
+
+    return Container(
+      margin: const EdgeInsets.only(
+        bottom: 14,
+      ),
+
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: const Color(0xFFE5EAF2),
+        ),
+
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: 0.045,
+            ),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+
+        child: InkWell(
+          onTap: () {
+            _openReportDetails(reportId);
+          },
+
+          borderRadius: BorderRadius.circular(20),
+
+          child: Padding(
+            padding: const EdgeInsets.all(17),
+
+            child: Column(
+              crossAxisAlignment:
+                  CrossAxisAlignment.start,
+
+              children: [
+                // =================================================
+                // TOP ROW
+                // =================================================
+
+                Row(
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
+
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+
+                      decoration: BoxDecoration(
+                        color:
+                            const Color(0xFFEFF6FF),
+                        borderRadius:
+                            BorderRadius.circular(14),
+                      ),
+
+                      child: const Icon(
+                        Icons.report_problem_rounded,
+                        color: Color(0xFF2563EB),
+                        size: 25,
                       ),
                     ),
+
+                    const SizedBox(width: 13),
+
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
+
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow:
+                                TextOverflow.ellipsis,
+
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight:
+                                  FontWeight.w800,
+                              color:
+                                  Color(0xFF172033),
+                              height: 1.25,
+                            ),
+                          ),
+
+                          const SizedBox(height: 5),
+
+                          Text(
+                            category,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight:
+                                  FontWeight.w600,
+                              color:
+                                  Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(width: 8),
+
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Color(0xFF94A3B8),
+                      size: 25,
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
+
+                // =================================================
+                // DESCRIPTION
+                // =================================================
+
+                Text(
+                  description.isEmpty
+                      ? 'No description provided.'
+                      : description,
+
+                  maxLines: 3,
+                  overflow:
+                      TextOverflow.ellipsis,
+
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: Color(0xFF64748B),
                   ),
-                  const Icon(
-                    Icons.arrow_forward_ios,
-                    size: 16,
-                  ),
-                ],
+                ),
+
+                const SizedBox(height: 14),
+
+                // =================================================
+                // RISK + STATUS
+                // =================================================
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding:
+                            const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 9,
+                        ),
+
+                        decoration: BoxDecoration(
+                          color: riskBackground,
+                          borderRadius:
+                              BorderRadius.circular(12),
+                        ),
+
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons
+                                  .warning_amber_rounded,
+                              size: 18,
+                              color: riskColor,
+                            ),
+
+                            const SizedBox(width: 7),
+
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+
+                                children: [
+                                  Text(
+                                    'Risk',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: riskColor,
+                                      fontWeight:
+                                          FontWeight.w600,
+                                    ),
+                                  ),
+
+                                  Text(
+                                    '$riskLevel • $riskScore',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: riskColor,
+                                      fontWeight:
+                                          FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(width: 9),
+
+                    Expanded(
+                      child: Container(
+                        padding:
+                            const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 9,
+                        ),
+
+                        decoration: BoxDecoration(
+                          color:
+                              statusColor.withValues(
+                            alpha: 0.08,
+                          ),
+                          borderRadius:
+                              BorderRadius.circular(12),
+                        ),
+
+                        child: Row(
+                          children: [
+                            Icon(
+                              _getStatusIcon(status),
+                              size: 18,
+                              color: statusColor,
+                            ),
+
+                            const SizedBox(width: 7),
+
+                            Expanded(
+                              child: Text(
+                                _getStatusText(status),
+                                overflow:
+                                    TextOverflow.ellipsis,
+
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: statusColor,
+                                  fontWeight:
+                                      FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // EMPTY STATE
+  // ============================================================
+
+  Widget _buildEmptyState({
+    required IconData icon,
+    required String title,
+    required String message,
+  }) {
+    return Padding(
+      padding:
+          const EdgeInsets.symmetric(
+        horizontal: 30,
+      ),
+
+      child: Column(
+        children: [
+          Container(
+            width: 82,
+            height: 82,
+
+            decoration: const BoxDecoration(
+              color: Color(0xFFEFF6FF),
+              shape: BoxShape.circle,
+            ),
+
+            child: Icon(
+              icon,
+              size: 40,
+              color: const Color(0xFF2563EB),
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          Text(
+            title,
+            textAlign: TextAlign.center,
+
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF172033),
+            ),
+          ),
+
+          const SizedBox(height: 7),
+
+          Text(
+            message,
+            textAlign: TextAlign.center,
+
+            style: const TextStyle(
+              fontSize: 13,
+              color: Color(0xFF718096),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // LOADING
+  // ============================================================
+
+  Widget _buildLoading() {
+    return Center(
+      child: Column(
+        mainAxisSize:
+            MainAxisSize.min,
+
+        children: [
+          Container(
+            width: 68,
+            height: 68,
+
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius:
+                  BorderRadius.circular(20),
+            ),
+
+            child: const Padding(
+              padding: EdgeInsets.all(21),
+
+              child: CircularProgressIndicator(
+                strokeWidth: 3,
+                color: Color(0xFF2563EB),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          const Text(
+            'Loading scam reports...',
+            style: TextStyle(
+              fontSize: 14,
+              color: Color(0xFF64748B),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // ERROR
+  // ============================================================
+
+  Widget _buildError(String message) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(24),
+
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius:
+                BorderRadius.circular(22),
+
+            border: Border.all(
+              color: const Color(0xFFE5EAF2),
+            ),
+
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: 0.05,
+                ),
+                blurRadius: 18,
+                offset: const Offset(0, 7),
+              ),
+            ],
+          ),
+
+          child: Column(
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius:
+                      BorderRadius.circular(20),
+                ),
+
+                child: const Icon(
+                  Icons.cloud_off_rounded,
+                  size: 38,
+                  color: Color(0xFFDC2626),
+                ),
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 18),
 
-              Text(
-                description.isEmpty
-                    ? 'No description provided.'
-                    : description,
-                maxLines: 3,
-                overflow:
-                    TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.grey,
+              const Text(
+                'Unable to load reports',
+                textAlign: TextAlign.center,
+
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF172033),
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              const Text(
+                'Something went wrong while connecting to ScamShield.',
+                textAlign: TextAlign.center,
+
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF718096),
+                  height: 1.4,
                 ),
               ),
 
               const SizedBox(height: 12),
 
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Chip(
-                    avatar:
-                        const Icon(
-                      Icons.category,
-                      size: 18,
-                    ),
-                    label:
-                        Text(category),
-                  ),
-                  Chip(
-                    avatar:
-                        const Icon(
-                      Icons.warning,
-                      size: 18,
-                    ),
-                    label:
-                        Text(
-                      'Risk: $riskScore',
-                    ),
-                  ),
-                  Chip(
-                    avatar: Icon(
-                      _getStatusIcon(status),
-                      size: 18,
-                      color: statusColor,
-                    ),
-                    label:
-                        Text(
-                      _getStatusText(status),
-                    ),
-                  ),
-                ],
+              Text(
+                message,
+                maxLines: 3,
+                overflow:
+                    TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF94A3B8),
+                ),
               ),
 
-              const SizedBox(height: 10),
+              const SizedBox(height: 20),
 
-              const Row(
-                children: [
-                  Icon(
-                    Icons.touch_app,
-                    size: 18,
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    'Tap to view full details',
-                    style: TextStyle(
-                      fontWeight:
-                          FontWeight.w600,
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+
+                child: FilledButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _loadReports();
+                    });
+                  },
+
+                  style:
+                      FilledButton.styleFrom(
+                    backgroundColor:
+                        const Color(0xFF2563EB),
+
+                    shape:
+                        RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(13),
                     ),
                   ),
-                  Spacer(),
-                  Icon(
-                    Icons.arrow_forward,
-                    size: 18,
+
+                  icon: const Icon(
+                    Icons.refresh_rounded,
                   ),
-                ],
+
+                  label: const Text(
+                    'Try Again',
+                    style: TextStyle(
+                      fontWeight:
+                          FontWeight.w700,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),

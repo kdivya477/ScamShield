@@ -1,12 +1,13 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  static const String baseUrl =
-      'http://localhost:8888/scamshield-api/api';
+  static const String baseUrl = String.fromEnvironment(
+    'SCAMSHIELD_API_BASE_URL',
+    defaultValue: 'http://localhost:8888/scamshield-api/api',
+  );
 
   static String? authToken;
 
@@ -19,9 +20,7 @@ class ApiService {
       return {};
     }
 
-    return {
-      'Authorization': 'Bearer $authToken',
-    };
+    return {'Authorization': 'Bearer $authToken'};
   }
 
   // ==========================================================
@@ -30,9 +29,7 @@ class ApiService {
 
   static void _requireAuthentication() {
     if (authToken == null || authToken!.isEmpty) {
-      throw Exception(
-        'Authentication token is missing. Please login again.',
-      );
+      throw Exception('Authentication token is missing. Please login again.');
     }
   }
 
@@ -41,15 +38,9 @@ class ApiService {
   // ==========================================================
 
   static Future<void> restoreAuthToken() async {
-    final prefs =
-        await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance();
 
     authToken = prefs.getString('auth_token');
-
-    debugPrint(
-      'AUTH TOKEN RESTORED: '
-      '${authToken != null && authToken!.isNotEmpty}',
-    );
   }
 
   // ==========================================================
@@ -62,61 +53,35 @@ class ApiService {
   }) async {
     try {
       final response = await http.post(
-        Uri.parse(
-          '$baseUrl/auth/login.php',
-        ),
-        body: {
-          'email': email,
-          'password': password,
-        },
-      );
-
-      debugPrint(
-        'LOGIN STATUS: ${response.statusCode}',
+        Uri.parse('$baseUrl/auth/login.php'),
+        body: {'email': email, 'password': password},
       );
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ?? 'Login failed',
-        );
+        throw Exception(data['message'] ?? 'Login failed');
       }
 
       final token = data['data']?['token'];
 
-      if (token == null ||
-          token.toString().isEmpty) {
-        throw Exception(
-          'Authentication token was not returned by server.',
-        );
+      if (token == null || token.toString().isEmpty) {
+        throw Exception('Authentication token was not returned by server.');
       }
 
       authToken = token.toString();
 
-      final prefs =
-          await SharedPreferences.getInstance();
+      final prefs = await SharedPreferences.getInstance();
 
-      await prefs.setString(
-        'auth_token',
-        authToken!,
-      );
-
-      debugPrint(
-        'LOGIN TOKEN SAVED: true',
-      );
+      await prefs.setString('auth_token', authToken!);
 
       return Map<String, dynamic>.from(data);
     } catch (e) {
-      throw Exception(
-        'Unable to login: $e',
-      );
+      throw Exception('Unable to login: $e');
     }
   }
 
@@ -127,8 +92,7 @@ class ApiService {
   static Future<void> logout() async {
     authToken = null;
 
-    final prefs =
-        await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance();
 
     await prefs.remove('auth_token');
   }
@@ -142,48 +106,29 @@ class ApiService {
       _requireAuthentication();
 
       final response = await http.get(
-        Uri.parse(
-          '$baseUrl/reports/list.php',
-        ),
+        Uri.parse('$baseUrl/reports/list.php'),
         headers: authHeaders,
       );
 
-      debugPrint(
-        'REPORTS STATUS: ${response.statusCode}',
-      );
-
-      debugPrint(
-        'REPORTS RESPONSE: ${response.body}',
-      );
-
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Failed to load reports',
-        );
+        throw Exception(data['message'] ?? 'Failed to load reports');
       }
 
       final reports = data['data'];
 
       if (reports is! List) {
-        throw Exception(
-          'Invalid reports data received from server.',
-        );
+        throw Exception('Invalid reports data received from server.');
       }
 
       return List<dynamic>.from(reports);
     } catch (e) {
-      throw Exception(
-        'Unable to load reports: $e',
-      );
+      throw Exception('Unable to load reports: $e');
     }
   }
 
@@ -196,29 +141,18 @@ class ApiService {
       _requireAuthentication();
 
       final response = await http.get(
-        Uri.parse(
-          '$baseUrl/reports/my_reports.php',
-        ),
+        Uri.parse('$baseUrl/reports/my_reports.php'),
         headers: authHeaders,
       );
 
-      debugPrint(
-        'MY REPORTS STATUS: ${response.statusCode}',
-      );
-
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Failed to load your reports',
-        );
+        throw Exception(data['message'] ?? 'Failed to load your reports');
       }
 
       final reports = data['data'];
@@ -229,9 +163,7 @@ class ApiService {
 
       return List<dynamic>.from(reports);
     } catch (e) {
-      throw Exception(
-        'Unable to load your reports: $e',
-      );
+      throw Exception('Unable to load your reports: $e');
     }
   }
 
@@ -239,41 +171,28 @@ class ApiService {
   // GET REPORT DETAILS
   // ==========================================================
 
-  static Future<Map<String, dynamic>> getReportDetails(
-    int reportId,
-  ) async {
+  static Future<Map<String, dynamic>> getReportDetails(int reportId) async {
     try {
       _requireAuthentication();
 
       final response = await http.get(
-        Uri.parse(
-          '$baseUrl/reports/details.php?id=$reportId',
-        ),
+        Uri.parse('$baseUrl/reports/details.php?id=$reportId'),
         headers: authHeaders,
       );
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Failed to load report details',
-        );
+        throw Exception(data['message'] ?? 'Failed to load report details');
       }
 
-      return Map<String, dynamic>.from(
-        data['data'] ?? {},
-      );
+      return Map<String, dynamic>.from(data['data'] ?? {});
     } catch (e) {
-      throw Exception(
-        'Unable to load report details: $e',
-      );
+      throw Exception('Unable to load report details: $e');
     }
   }
 
@@ -297,13 +216,11 @@ class ApiService {
     try {
       _requireAuthentication();
 
+      // DEBUG: CHECK AUTHENTICATION TOKEN
+
       final response = await http.post(
-        Uri.parse(
-          '$baseUrl/reports/create.php',
-        ),
-        headers: {
-          'Authorization': 'Bearer $authToken',
-        },
+        Uri.parse('$baseUrl/reports/create.php'),
+        headers: {'Authorization': 'Bearer $authToken'},
         body: {
           'category_id': categoryId.toString(),
           'title': title,
@@ -314,39 +231,23 @@ class ApiService {
           'upi_id': upiId ?? '',
           'city': city ?? '',
           'state': state ?? '',
-          'loss_amount':
-              lossAmount?.toString() ?? '',
+          'loss_amount': lossAmount?.toString() ?? '',
         },
       );
 
-      debugPrint(
-        'CREATE REPORT STATUS: ${response.statusCode}',
-      );
-
-      debugPrint(
-        'CREATE REPORT RESPONSE: ${response.body}',
-      );
-
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Failed to submit report',
-        );
+        throw Exception(data['message'] ?? 'Failed to submit report');
       }
 
       return Map<String, dynamic>.from(data);
     } catch (e) {
-      throw Exception(
-        'Unable to submit report: $e',
-      );
+      throw Exception('Unable to submit report: $e');
     }
   }
 
@@ -359,34 +260,23 @@ class ApiService {
       _requireAuthentication();
 
       final response = await http.get(
-        Uri.parse(
-          '$baseUrl/admin/pending_reports.php',
-        ),
+        Uri.parse('$baseUrl/admin/pending_reports.php'),
         headers: authHeaders,
       );
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Failed to load pending reports',
-        );
+        throw Exception(data['message'] ?? 'Failed to load pending reports');
       }
 
-      return List<dynamic>.from(
-        data['data'] ?? [],
-      );
+      return List<dynamic>.from(data['data'] ?? []);
     } catch (e) {
-      throw Exception(
-        'Unable to load pending reports: $e',
-      );
+      throw Exception('Unable to load pending reports: $e');
     }
   }
 
@@ -394,45 +284,32 @@ class ApiService {
   // VERIFY REPORT
   // ==========================================================
 
-  static Future<Map<String, dynamic>> verifyReport(
-    int reportId,
-  ) async {
+  static Future<Map<String, dynamic>> verifyReport(int reportId) async {
     try {
       _requireAuthentication();
 
       final response = await http.post(
-        Uri.parse(
-          '$baseUrl/admin/verify_report.php',
-        ),
+        Uri.parse('$baseUrl/admin/verify_report.php'),
         headers: {
           'Authorization': 'Bearer $authToken',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({
-          'report_id': reportId,
-        }),
+        body: jsonEncode({'report_id': reportId}),
       );
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Failed to verify report',
-        );
+        throw Exception(data['message'] ?? 'Failed to verify report');
       }
 
       return Map<String, dynamic>.from(data);
     } catch (e) {
-      throw Exception(
-        'Unable to verify report: $e',
-      );
+      throw Exception('Unable to verify report: $e');
     }
   }
 
@@ -440,45 +317,32 @@ class ApiService {
   // REJECT REPORT
   // ==========================================================
 
-  static Future<Map<String, dynamic>> rejectReport(
-    int reportId,
-  ) async {
+  static Future<Map<String, dynamic>> rejectReport(int reportId) async {
     try {
       _requireAuthentication();
 
       final response = await http.post(
-        Uri.parse(
-          '$baseUrl/admin/reject_report.php',
-        ),
+        Uri.parse('$baseUrl/admin/reject_report.php'),
         headers: {
           'Authorization': 'Bearer $authToken',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({
-          'report_id': reportId,
-        }),
+        body: jsonEncode({'report_id': reportId}),
       );
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Failed to reject report',
-        );
+        throw Exception(data['message'] ?? 'Failed to reject report');
       }
 
       return Map<String, dynamic>.from(data);
     } catch (e) {
-      throw Exception(
-        'Unable to reject report: $e',
-      );
+      throw Exception('Unable to reject report: $e');
     }
   }
 
@@ -486,41 +350,26 @@ class ApiService {
   // CHECK WEBSITE RISK
   // ==========================================================
 
-  static Future<Map<String, dynamic>> checkWebsite(
-    String url,
-  ) async {
+  static Future<Map<String, dynamic>> checkWebsite(String url) async {
     try {
       final response = await http.post(
-        Uri.parse(
-          '$baseUrl/website/check.php',
-        ),
-        body: {
-          'url': url,
-        },
+        Uri.parse('$baseUrl/website/check.php'),
+        body: {'url': url},
       );
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Website analysis failed',
-        );
+        throw Exception(data['message'] ?? 'Website analysis failed');
       }
 
-      return Map<String, dynamic>.from(
-        data['data'] ?? {},
-      );
+      return Map<String, dynamic>.from(data['data'] ?? {});
     } catch (e) {
-      throw Exception(
-        'Unable to check website: $e',
-      );
+      throw Exception('Unable to check website: $e');
     }
   }
 
@@ -528,41 +377,26 @@ class ApiService {
   // CHECK PHONE NUMBER RISK
   // ==========================================================
 
-  static Future<Map<String, dynamic>> checkPhoneNumber(
-    String phone,
-  ) async {
+  static Future<Map<String, dynamic>> checkPhoneNumber(String phone) async {
     try {
       final response = await http.post(
-        Uri.parse(
-          '$baseUrl/phone/check.php',
-        ),
-        body: {
-          'phone': phone,
-        },
+        Uri.parse('$baseUrl/phone/check.php'),
+        body: {'phone': phone},
       );
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Phone number analysis failed',
-        );
+        throw Exception(data['message'] ?? 'Phone number analysis failed');
       }
 
-      return Map<String, dynamic>.from(
-        data['data'] ?? {},
-      );
+      return Map<String, dynamic>.from(data['data'] ?? {});
     } catch (e) {
-      throw Exception(
-        'Unable to check phone number: $e',
-      );
+      throw Exception('Unable to check phone number: $e');
     }
   }
 
@@ -575,50 +409,29 @@ class ApiService {
       _requireAuthentication();
 
       final response = await http.get(
-        Uri.parse(
-          '$baseUrl/reports/statistics.php',
-        ),
+        Uri.parse('$baseUrl/reports/statistics.php'),
         headers: authHeaders,
       );
 
-      debugPrint(
-        'STATISTICS STATUS: ${response.statusCode}',
-      );
-
-      debugPrint(
-        'STATISTICS RESPONSE: ${response.body}',
-      );
-
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Failed to load statistics',
-        );
+        throw Exception(data['message'] ?? 'Failed to load statistics');
       }
 
       final statistics = data['data'];
 
       if (statistics is! Map) {
-        throw Exception(
-          'Invalid statistics data received from server.',
-        );
+        throw Exception('Invalid statistics data received from server.');
       }
 
-      return Map<String, dynamic>.from(
-        statistics,
-      );
+      return Map<String, dynamic>.from(statistics);
     } catch (e) {
-      throw Exception(
-        'Unable to load statistics: $e',
-      );
+      throw Exception('Unable to load statistics: $e');
     }
   }
 
@@ -626,56 +439,36 @@ class ApiService {
   // GET LOCATION STATISTICS
   // ==========================================================
 
-  static Future<Map<String, dynamic>>
-      getLocationStatistics() async {
+  static Future<Map<String, dynamic>> getLocationStatistics() async {
     try {
       _requireAuthentication();
 
       final response = await http.get(
-        Uri.parse(
-          '$baseUrl/reports/location_statistics.php',
-        ),
+        Uri.parse('$baseUrl/reports/location_statistics.php'),
         headers: authHeaders,
       );
 
-      debugPrint(
-        'LOCATION STATUS: ${response.statusCode}',
-      );
-
-      debugPrint(
-        'LOCATION RESPONSE: ${response.body}',
-      );
-
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
         throw Exception(
-          data['message'] ??
-              'Failed to load location statistics',
+          data['message'] ?? 'Failed to load location statistics',
         );
       }
 
       final locations = data['data'];
 
       if (locations is! Map) {
-        throw Exception(
-          'Invalid location data received from server.',
-        );
+        throw Exception('Invalid location data received from server.');
       }
 
-      return Map<String, dynamic>.from(
-        locations,
-      );
+      return Map<String, dynamic>.from(locations);
     } catch (e) {
-      throw Exception(
-        'Unable to load location statistics: $e',
-      );
+      throw Exception('Unable to load location statistics: $e');
     }
   }
 
@@ -685,34 +478,21 @@ class ApiService {
 
   static Future<List<dynamic>> getLatestAlerts() async {
     try {
-      final response = await http.get(
-        Uri.parse(
-          '$baseUrl/alerts/latest.php',
-        ),
-      );
+      final response = await http.get(Uri.parse('$baseUrl/alerts/latest.php'));
 
       if (response.statusCode != 200) {
-        throw Exception(
-          'HTTP Error: ${response.statusCode}',
-        );
+        throw Exception('HTTP Error: ${response.statusCode}');
       }
 
       final data = jsonDecode(response.body);
 
       if (data['success'] != true) {
-        throw Exception(
-          data['message'] ??
-              'Failed to load scam alerts',
-        );
+        throw Exception(data['message'] ?? 'Failed to load scam alerts');
       }
 
-      return List<dynamic>.from(
-        data['data'] ?? [],
-      );
+      return List<dynamic>.from(data['data'] ?? []);
     } catch (e) {
-      throw Exception(
-        'Unable to load scam alerts: $e',
-      );
+      throw Exception('Unable to load scam alerts: $e');
     }
   }
 }

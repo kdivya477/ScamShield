@@ -1,9 +1,7 @@
-
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 
 class ReportScam extends StatefulWidget {
-  // Logged-in user's ID
   final int userId;
 
   const ReportScam({
@@ -16,383 +14,399 @@ class ReportScam extends StatefulWidget {
 }
 
 class _ReportScamState extends State<ReportScam> {
-  final TextEditingController _titleController =
+  final _formKey = GlobalKey<FormState>();
+
+  final TextEditingController titleController =
       TextEditingController();
 
-  final TextEditingController _descriptionController =
+  final TextEditingController descriptionController =
       TextEditingController();
 
-  final TextEditingController _phoneController =
+  final TextEditingController phoneController =
       TextEditingController();
 
-  final TextEditingController _websiteController =
+  final TextEditingController websiteController =
       TextEditingController();
 
-  final TextEditingController _emailController =
+  final TextEditingController emailController =
       TextEditingController();
 
-  final TextEditingController _upiController =
+  final TextEditingController upiController =
       TextEditingController();
 
-  final TextEditingController _cityController =
+  final TextEditingController cityController =
       TextEditingController();
 
-  final TextEditingController _stateController =
+  final TextEditingController stateController =
       TextEditingController();
 
-  final TextEditingController _lossAmountController =
+  final TextEditingController lossController =
       TextEditingController();
 
-  int? _selectedCategoryId;
+  int? selectedCategory;
 
-  bool _submitted = false;
+  bool isLoading = false;
 
-  // Risk information returned by PHP
-  int _riskScore = 0;
-  String _riskLevel = '';
-  List<dynamic> _riskReasons = [];
-
-  final List<Map<String, dynamic>> _categories = [
-    {'id': 1, 'name': 'UPI Scam'},
-    {'id': 2, 'name': 'Fake Job'},
-    {'id': 3, 'name': 'Phishing'},
-    {'id': 4, 'name': 'Fake Shopping'},
-    {'id': 5, 'name': 'Investment Scam'},
-    {'id': 6, 'name': 'Banking Scam'},
-    {'id': 7, 'name': 'OTP Scam'},
-    {'id': 8, 'name': 'QR Code Scam'},
-    {'id': 9, 'name': 'Social Media Scam'},
-    {'id': 10, 'name': 'Other'},
+  final List<Map<String, dynamic>> categories = [
+    {
+      'id': 1,
+      'name': 'UPI Scam',
+      'icon': Icons.account_balance_wallet_rounded,
+    },
+    {
+      'id': 2,
+      'name': 'Fake Job',
+      'icon': Icons.work_outline_rounded,
+    },
+    {
+      'id': 3,
+      'name': 'Phishing',
+      'icon': Icons.phishing_rounded,
+    },
+    {
+      'id': 4,
+      'name': 'Fake Shopping',
+      'icon': Icons.shopping_bag_outlined,
+    },
+    {
+      'id': 5,
+      'name': 'Investment Scam',
+      'icon': Icons.trending_down_rounded,
+    },
+    {
+      'id': 6,
+      'name': 'Banking Scam',
+      'icon': Icons.account_balance_rounded,
+    },
+    {
+      'id': 7,
+      'name': 'OTP Scam',
+      'icon': Icons.password_rounded,
+    },
+    {
+      'id': 8,
+      'name': 'QR Code Scam',
+      'icon': Icons.qr_code_rounded,
+    },
+    {
+      'id': 9,
+      'name': 'Social Media Scam',
+      'icon': Icons.people_outline_rounded,
+    },
+    {
+      'id': 10,
+      'name': 'Other',
+      'icon': Icons.more_horiz_rounded,
+    },
   ];
 
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _descriptionController.dispose();
-    _phoneController.dispose();
-    _websiteController.dispose();
-    _emailController.dispose();
-    _upiController.dispose();
-    _cityController.dispose();
-    _stateController.dispose();
-    _lossAmountController.dispose();
+  // ============================================================
+  // SUBMIT REPORT
+  // ============================================================
 
-    super.dispose();
-  }
+  Future<void> submitReport() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
 
-  Future<void> _submitReport() async {
-    if (_selectedCategoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a scam category.'),
-        ),
+    if (selectedCategory == null) {
+      _showMessage(
+        'Please select a scam category.',
+        const Color(0xFFDC2626),
       );
       return;
     }
 
-    if (_titleController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a title.'),
-        ),
-      );
-      return;
-    }
-
-    if (_descriptionController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please describe the scam.'),
-        ),
-      );
-      return;
-    }
-
-    double? lossAmount;
-
-    if (_lossAmountController.text.trim().isNotEmpty) {
-      lossAmount =
-          double.tryParse(_lossAmountController.text.trim());
-
-      if (lossAmount == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Please enter a valid loss amount.'),
-          ),
-        );
-        return;
-      }
-    }
+    setState(() {
+      isLoading = true;
+    });
 
     try {
-      // Send the actual logged-in user's ID
-      final result = await ApiService.createReport(
+      final double? lossAmount =
+          lossController.text.trim().isEmpty
+              ? null
+              : double.tryParse(
+                  lossController.text.trim(),
+                );
+
+      final response = await ApiService.createReport(
         userId: widget.userId,
-        categoryId: _selectedCategoryId!,
-        title: _titleController.text.trim(),
-        description: _descriptionController.text.trim(),
+        categoryId: selectedCategory!,
+        title: titleController.text.trim(),
+        description: descriptionController.text.trim(),
         phoneNumber:
-            _phoneController.text.trim().isEmpty
+            phoneController.text.trim().isEmpty
                 ? null
-                : _phoneController.text.trim(),
+                : phoneController.text.trim(),
         website:
-            _websiteController.text.trim().isEmpty
+            websiteController.text.trim().isEmpty
                 ? null
-                : _websiteController.text.trim(),
+                : websiteController.text.trim(),
         email:
-            _emailController.text.trim().isEmpty
+            emailController.text.trim().isEmpty
                 ? null
-                : _emailController.text.trim(),
+                : emailController.text.trim(),
         upiId:
-            _upiController.text.trim().isEmpty
+            upiController.text.trim().isEmpty
                 ? null
-                : _upiController.text.trim(),
+                : upiController.text.trim(),
         city:
-            _cityController.text.trim().isEmpty
+            cityController.text.trim().isEmpty
                 ? null
-                : _cityController.text.trim(),
+                : cityController.text.trim(),
         state:
-            _stateController.text.trim().isEmpty
+            stateController.text.trim().isEmpty
                 ? null
-                : _stateController.text.trim(),
+                : stateController.text.trim(),
         lossAmount: lossAmount,
       );
 
-      // Read risk information from PHP response
-      final data = Map<String, dynamic>.from(
-        result['data'] ?? {},
-      );
-
-      final score = data['risk_score'];
-
       if (!mounted) return;
 
-      setState(() {
-        _riskScore = score is int
-            ? score
-            : int.tryParse(score.toString()) ?? 0;
+      final dynamic data = response['data'];
 
-        _riskLevel =
-            data['risk_level']?.toString() ?? 'Unknown';
+      String reportId = '';
 
-        _riskReasons =
-            List<dynamic>.from(data['reasons'] ?? []);
+      if (data is Map) {
+        reportId = data['report_id']?.toString() ?? '';
+      }
 
-        _submitted = true;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result['message'] ??
-                'Report submitted successfully',
-          ),
-        ),
+      await showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(22),
+            ),
+            contentPadding: const EdgeInsets.all(26),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFDCFCE7),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_rounded,
+                    color: Color(0xFF16A34A),
+                    size: 40,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'Report Submitted',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF172033),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Thank you for helping protect the ScamShield community.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+                if (reportId.isNotEmpty) ...[
+                  const SizedBox(height: 15),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Report ID: $reportId',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      Navigator.pop(context);
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                    ),
+                    child: const Text(
+                      'Done',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       );
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Failed to submit report: $e',
-          ),
-        ),
+      _showMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        const Color(0xFFDC2626),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Report a Scam',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+  // ============================================================
+  // MESSAGE
+  // ============================================================
+
+  void _showMessage(String message, Color color) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              color == const Color(0xFFDC2626)
+                  ? Icons.error_outline_rounded
+                  : Icons.info_outline_rounded,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(message),
+            ),
+          ],
+        ),
+        backgroundColor: color,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
         ),
       ),
-      body: _submitted
-          ? _buildSuccessScreen()
-          : _buildReportForm(),
     );
   }
 
-  Widget _buildReportForm() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+  // ============================================================
+  // HEADER
+  // ============================================================
+
+  Widget _buildHeader() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(
+        24,
+        26,
+        24,
+        28,
+      ),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF1D4ED8),
+            Color(0xFF2563EB),
+            Color(0xFF3B82F6),
+          ],
+        ),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(30),
+          bottomRight: Radius.circular(30),
+        ),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.25),
+              ),
+            ),
+            child: const Icon(
+              Icons.report_problem_rounded,
+              color: Colors.white,
+              size: 38,
+            ),
+          ),
+          const SizedBox(height: 16),
           const Text(
             'Report a Scam',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          const Text(
-            'Help protect others by reporting '
-            'suspicious activity.',
-            style: TextStyle(
-              fontSize: 16,
-              color: Colors.grey,
-            ),
-          ),
-
-          const SizedBox(height: 30),
-
-          const Text(
-            'Scam Category',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          DropdownButtonFormField<int>(
-            initialValue: _selectedCategoryId,
-            decoration: InputDecoration(
-              hintText: 'Select scam category',
-              prefixIcon: const Icon(Icons.category),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            items: _categories.map((category) {
-              return DropdownMenuItem<int>(
-                value: category['id'] as int,
-                child: Text(
-                  category['name'] as String,
-                ),
-              );
-            }).toList(),
-            onChanged: (value) {
-              setState(() {
-                _selectedCategoryId = value;
-              });
-            },
-          ),
-
-          const SizedBox(height: 20),
-
-          _buildTextField(
-            controller: _titleController,
-            label: 'Title',
-            hint: 'Example: Fake bank call',
-            icon: Icons.title,
-          ),
-
-          const SizedBox(height: 20),
-
-          _buildTextField(
-            controller: _descriptionController,
-            label: 'Description',
-            hint: 'Describe what happened...',
-            icon: Icons.description,
-            maxLines: 5,
-          ),
-
-          const SizedBox(height: 20),
-
-          _buildTextField(
-            controller: _phoneController,
-            label: 'Phone Number',
-            hint: '+91 9876543210',
-            icon: Icons.phone,
-            keyboardType: TextInputType.phone,
-          ),
-
-          const SizedBox(height: 20),
-
-          _buildTextField(
-            controller: _websiteController,
-            label: 'Website',
-            hint: 'https://example.com',
-            icon: Icons.language,
-            keyboardType: TextInputType.url,
-          ),
-
-          const SizedBox(height: 20),
-
-          _buildTextField(
-            controller: _emailController,
-            label: 'Email',
-            hint: 'scammer@example.com',
-            icon: Icons.email,
-            keyboardType: TextInputType.emailAddress,
-          ),
-
-          const SizedBox(height: 20),
-
-          _buildTextField(
-            controller: _upiController,
-            label: 'UPI ID',
-            hint: 'example@upi',
-            icon: Icons.account_balance,
-          ),
-
-          const SizedBox(height: 20),
-
-          _buildTextField(
-            controller: _cityController,
-            label: 'City',
-            hint: 'Hyderabad',
-            icon: Icons.location_city,
-          ),
-
-          const SizedBox(height: 20),
-
-          _buildTextField(
-            controller: _stateController,
-            label: 'State',
-            hint: 'Telangana',
-            icon: Icons.map,
-          ),
-
-          const SizedBox(height: 20),
-
-          _buildTextField(
-            controller: _lossAmountController,
-            label: 'Loss Amount',
-            hint: '5000',
-            icon: Icons.currency_rupee,
-            keyboardType:
-                const TextInputType.numberWithOptions(
-              decimal: true,
-            ),
-          ),
-
-          const SizedBox(height: 30),
-
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _submitReport,
-              icon: const Icon(Icons.send),
-              label: const Text('Submit Report'),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 16,
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Your report will initially be marked '
-            'as pending and can be reviewed later.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.grey,
+              color: Colors.white,
+              fontSize: 27,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            'Help protect others by reporting suspicious activity',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.90),
+              fontSize: 14,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 13,
+              vertical: 9,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.16),
+              ),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.verified_user_rounded,
+                  color: Colors.white,
+                  size: 17,
+                ),
+                SizedBox(width: 7),
+                Text(
+                  'ScamShield Community Protection',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -400,157 +414,518 @@ class _ReportScamState extends State<ReportScam> {
     );
   }
 
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    required IconData icon,
-    TextInputType? keyboardType,
-    int maxLines = 1,
-  }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      maxLines: maxLines,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        prefixIcon: Icon(icon),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+  // ============================================================
+  // INPUT DECORATION
+  // ============================================================
+
+  InputDecoration _inputDecoration(
+    String hint,
+    IconData icon,
+  ) {
+    return InputDecoration(
+      hintText: hint,
+      prefixIcon: Icon(
+        icon,
+        color: const Color(0xFF64748B),
+        size: 21,
+      ),
+      filled: true,
+      fillColor: const Color(0xFFF8FAFC),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 16,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(13),
+        borderSide: const BorderSide(
+          color: Color(0xFFDCE3EC),
+        ),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(13),
+        borderSide: const BorderSide(
+          color: Color(0xFFDCE3EC),
+        ),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(13),
+        borderSide: const BorderSide(
+          color: Color(0xFF2563EB),
+          width: 1.5,
         ),
       ),
     );
   }
 
-  Widget _buildSuccessScreen() {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(30),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.check_circle,
-              size: 90,
+  // ============================================================
+  // SECTION CARD
+  // ============================================================
+
+  Widget _buildSectionCard({
+    required String title,
+    required String subtitle,
+    required Widget child,
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(21),
+        border: Border.all(
+          color: const Color(0xFFDCE6F7),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF2563EB)
+                .withValues(alpha: 0.055),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF172033),
             ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Color(0xFF718096),
+            ),
+          ),
+          const SizedBox(height: 18),
+          child,
+        ],
+      ),
+    );
+  }
 
-            const SizedBox(height: 20),
+  // ============================================================
+  // CATEGORY DROPDOWN
+  // ============================================================
 
-            const Text(
-              'Report Submitted',
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
+  Widget _buildCategoryDropdown() {
+    return DropdownButtonFormField<int>(
+      initialValue: selectedCategory,
+      isExpanded: true,
+      decoration: _inputDecoration(
+        'Select scam category',
+        Icons.category_outlined,
+      ),
+      items: categories.map((category) {
+        return DropdownMenuItem<int>(
+          value: category['id'] as int,
+          child: Row(
+            children: [
+              Icon(
+                category['icon'] as IconData,
+                size: 19,
+                color: const Color(0xFF2563EB),
               ),
-            ),
-
-            const SizedBox(height: 15),
-
-            const Text(
-              'Thank you for helping protect '
-              'the community from scams.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16,
-              ),
-            ),
-
-            const SizedBox(height: 30),
-
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    const Text(
-                      'Risk Assessment',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    Text(
-                      '$_riskScore / 100',
-                      style: const TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    Text(
-                      _riskLevel,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    if (_riskReasons.isNotEmpty) ...[
-                      const SizedBox(height: 20),
-
-                      const Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Why?',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      ..._riskReasons.map(
-                        (reason) => Align(
-                          alignment: Alignment.centerLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: 6,
-                            ),
-                            child: Text(
-                              '• ${reason.toString()}',
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+              const SizedBox(width: 10),
+              Text(
+                category['name'] as String,
+                style: const TextStyle(
+                  color: Color(0xFF334155),
+                  fontSize: 14,
                 ),
               ),
+            ],
+          ),
+        );
+      }).toList(),
+      onChanged: (value) {
+        setState(() {
+          selectedCategory = value;
+        });
+      },
+    );
+  }
+
+  // ============================================================
+  // SUBMIT BUTTON
+  // ============================================================
+
+  Widget _buildSubmitButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: FilledButton(
+        onPressed: isLoading ? null : submitReport,
+        style: FilledButton.styleFrom(
+          backgroundColor: const Color(0xFF2563EB),
+          disabledBackgroundColor: const Color(0xFF93B4F7),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: isLoading
+            ? const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2.5,
+                ),
+              )
+            : const Row(
+                mainAxisAlignment:
+                    MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.send_rounded,
+                    size: 20,
+                  ),
+                  SizedBox(width: 9),
+                  Text(
+                    'Submit Scam Report',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // DISPOSE
+  // ============================================================
+
+  @override
+  void dispose() {
+    titleController.dispose();
+    descriptionController.dispose();
+    phoneController.dispose();
+    websiteController.dispose();
+    emailController.dispose();
+    upiController.dispose();
+    cityController.dispose();
+    stateController.dispose();
+    lossController.dispose();
+
+    super.dispose();
+  }
+
+  // ============================================================
+  // BUILD
+  // ============================================================
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF1F5FB),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: false,
+        titleSpacing: 18,
+        title: const Row(
+          children: [
+            Icon(
+              Icons.shield_rounded,
+              color: Color(0xFF2563EB),
+              size: 25,
             ),
+            SizedBox(width: 9),
+            Text(
+              'Scam Report',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF172033),
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            _buildHeader(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                18,
+                20,
+                18,
+                30,
+              ),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  children: [
+                    // ==================================================
+                    // WHAT HAPPENED
+                    // ==================================================
 
-            const SizedBox(height: 30),
+                    _buildSectionCard(
+                      title: 'What happened?',
+                      subtitle:
+                          'Give us the main details of the scam.',
+                      child: Column(
+                        children: [
+                          _buildCategoryDropdown(),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: titleController,
+                            maxLength: 255,
+                            decoration: _inputDecoration(
+                              'Report title',
+                              Icons.title_rounded,
+                            ).copyWith(
+                              counterText: '',
+                            ),
+                            validator: (value) {
+                              final title =
+                                  value?.trim() ?? '';
 
-            ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  _submitted = false;
-                  _selectedCategoryId = null;
+                              if (title.isEmpty) {
+                                return 'Please enter a title';
+                              }
 
-                  _riskScore = 0;
-                  _riskLevel = '';
-                  _riskReasons = [];
+                              if (title.length < 3) {
+                                return 'Title must be at least 3 characters';
+                              }
 
-                  _titleController.clear();
-                  _descriptionController.clear();
-                  _phoneController.clear();
-                  _websiteController.clear();
-                  _emailController.clear();
-                  _upiController.clear();
-                  _cityController.clear();
-                  _stateController.clear();
-                  _lossAmountController.clear();
-                });
-              },
-              child: const Text(
-                'Submit Another Report',
+                              if (title.length > 255) {
+                                return 'Title is too long';
+                              }
+
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller:
+                                descriptionController,
+                            maxLines: 5,
+                            maxLength: 5000,
+                            decoration:
+                                _inputDecoration(
+                              'Describe what happened',
+                              Icons.description_outlined,
+                            ).copyWith(
+                              alignLabelWithHint: true,
+                              counterText: '',
+                            ),
+                            validator: (value) {
+                              final description =
+                                  value?.trim() ?? '';
+
+                              if (description.isEmpty) {
+                                return 'Please describe the scam';
+                              }
+
+                              if (description.length < 10) {
+                                return 'Description must be at least 10 characters';
+                              }
+
+                              if (description.length > 5000) {
+                                return 'Description is too long';
+                              }
+
+                              return null;
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // ==================================================
+                    // SCAM DETAILS
+                    // ==================================================
+
+                    _buildSectionCard(
+                      title: 'Scam details',
+                      subtitle:
+                          'Add any information you have. These fields are optional.',
+                      child: Column(
+                        children: [
+                          TextFormField(
+                            controller: phoneController,
+                            keyboardType:
+                                TextInputType.phone,
+                            decoration:
+                                _inputDecoration(
+                              'Phone number',
+                              Icons.phone_outlined,
+                            ),
+                          ),
+                          const SizedBox(height: 13),
+                          TextFormField(
+                            controller: websiteController,
+                            keyboardType:
+                                TextInputType.url,
+                            decoration:
+                                _inputDecoration(
+                              'Website URL',
+                              Icons.language_rounded,
+                            ),
+                          ),
+                          const SizedBox(height: 13),
+                          TextFormField(
+                            controller: emailController,
+                            keyboardType:
+                                TextInputType.emailAddress,
+                            decoration:
+                                _inputDecoration(
+                              'Email address',
+                              Icons.email_outlined,
+                            ),
+                          ),
+                          const SizedBox(height: 13),
+                          TextFormField(
+                            controller: upiController,
+                            decoration:
+                                _inputDecoration(
+                              'UPI ID',
+                              Icons
+                                  .account_balance_wallet_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // ==================================================
+                    // LOCATION & LOSS
+                    // ==================================================
+
+                    _buildSectionCard(
+                      title: 'Location & loss',
+                      subtitle:
+                          'This information helps identify scam patterns.',
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller:
+                                      cityController,
+                                  decoration:
+                                      _inputDecoration(
+                                    'City',
+                                    Icons
+                                        .location_city_outlined,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextFormField(
+                                  controller:
+                                      stateController,
+                                  decoration:
+                                      _inputDecoration(
+                                    'State',
+                                    Icons.map_outlined,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 13),
+                          TextFormField(
+                            controller: lossController,
+                            keyboardType:
+                                const TextInputType
+                                    .numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration:
+                                _inputDecoration(
+                              'Financial loss (optional)',
+                              Icons.currency_rupee_rounded,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // ==================================================
+                    // REVIEW INFORMATION
+                    // ==================================================
+
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(15),
+                      margin:
+                          const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius:
+                            BorderRadius.circular(14),
+                        border: Border.all(
+                          color: const Color(0xFFBFDBFE),
+                        ),
+                      ),
+                      child: const Row(
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline_rounded,
+                            color: Color(0xFF2563EB),
+                            size: 20,
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Your report will be reviewed before it becomes a verified community report.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.4,
+                                color: Color(0xFF475569),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // ==================================================
+                    // SUBMIT
+                    // ==================================================
+
+                    _buildSubmitButton(),
+                    const SizedBox(height: 18),
+                    const Row(
+                      mainAxisAlignment:
+                          MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: 16,
+                          color: Color(0xFF64748B),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Help keep the ScamShield community safe',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ),
               ),
             ),
           ],

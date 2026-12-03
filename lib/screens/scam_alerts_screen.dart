@@ -7,12 +7,14 @@ class ScamAlertsScreen extends StatefulWidget {
   const ScamAlertsScreen({super.key});
 
   @override
-  State<ScamAlertsScreen> createState() =>
-      _ScamAlertsScreenState();
+  State<ScamAlertsScreen> createState() => _ScamAlertsScreenState();
 }
 
 class _ScamAlertsScreenState extends State<ScamAlertsScreen> {
   late Future<List<dynamic>> _alertsFuture;
+
+  static const Color primaryBlue = Color(0xFF2563EB);
+  static const Color backgroundColor = Color(0xFFF1F5FB);
 
   @override
   void initState() {
@@ -28,19 +30,68 @@ class _ScamAlertsScreenState extends State<ScamAlertsScreen> {
     _alertsFuture = ApiService.getLatestAlerts();
   }
 
-  // ============================================================
-  // REFRESH
-  // ============================================================
-
-  Future<void> _refresh() async {
+  Future<void> _refreshAlerts() async {
     setState(() {
       _loadAlerts();
     });
 
     try {
       await _alertsFuture;
-    } catch (_) {
-      // FutureBuilder will display the error.
+    } catch (_) {}
+  }
+
+  // ============================================================
+  // RISK LEVEL
+  // ============================================================
+
+  String _getRiskLevel(dynamic score) {
+    final int riskScore =
+        int.tryParse(score?.toString() ?? '0') ?? 0;
+
+    if (riskScore >= 75) {
+      return 'Critical';
+    }
+
+    if (riskScore >= 50) {
+      return 'High';
+    }
+
+    if (riskScore >= 25) {
+      return 'Moderate';
+    }
+
+    return 'Low';
+  }
+
+  Color _getRiskColor(String level) {
+    switch (level.toLowerCase()) {
+      case 'critical':
+        return Colors.red.shade700;
+
+      case 'high':
+        return Colors.deepOrange.shade600;
+
+      case 'moderate':
+        return Colors.orange.shade700;
+
+      default:
+        return Colors.green.shade600;
+    }
+  }
+
+  IconData _getRiskIcon(String level) {
+    switch (level.toLowerCase()) {
+      case 'critical':
+        return Icons.dangerous_rounded;
+
+      case 'high':
+        return Icons.warning_rounded;
+
+      case 'moderate':
+        return Icons.error_outline_rounded;
+
+      default:
+        return Icons.check_circle_outline_rounded;
     }
   }
 
@@ -48,13 +99,17 @@ class _ScamAlertsScreenState extends State<ScamAlertsScreen> {
   // OPEN REPORT DETAILS
   // ============================================================
 
-  void _openReportDetails(int reportId) {
+  void _openReportDetails(dynamic alert) {
+    final int reportId =
+        int.tryParse(alert['id']?.toString() ?? '0') ?? 0;
+
     if (reportId <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Unable to open report details.'),
         ),
       );
+
       return;
     }
 
@@ -69,35 +124,65 @@ class _ScamAlertsScreenState extends State<ScamAlertsScreen> {
   }
 
   // ============================================================
-  // RISK LEVEL
+  // DATE FORMAT
   // ============================================================
 
-  String _getRiskLevel(int score) {
-    if (score >= 75) {
-      return 'Critical';
-    } else if (score >= 50) {
-      return 'High';
-    } else if (score >= 25) {
-      return 'Moderate';
-    } else {
-      return 'Low';
+  String _formatDate(dynamic value) {
+    if (value == null || value.toString().trim().isEmpty) {
+      return 'Recently';
+    }
+
+    try {
+      final DateTime date =
+          DateTime.parse(value.toString()).toLocal();
+
+      const List<String> months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+
+      return '${months[date.month - 1]} '
+          '${date.day}, '
+          '${date.year}';
+    } catch (_) {
+      return value.toString();
     }
   }
 
   // ============================================================
-  // RISK COLOR
+  // LOCATION
   // ============================================================
 
-  Color _getRiskColor(int score) {
-    if (score >= 75) {
-      return Colors.red;
-    } else if (score >= 50) {
-      return Colors.orange;
-    } else if (score >= 25) {
-      return Colors.amber;
-    } else {
-      return Colors.green;
+  String _getLocation(Map<String, dynamic> alert) {
+    final String city =
+        alert['city']?.toString().trim() ?? '';
+
+    final String state =
+        alert['state']?.toString().trim() ?? '';
+
+    if (city.isNotEmpty && state.isNotEmpty) {
+      return '$city, $state';
     }
+
+    if (city.isNotEmpty) {
+      return city;
+    }
+
+    if (state.isNotEmpty) {
+      return state;
+    }
+
+    return 'Location unavailable';
   }
 
   // ============================================================
@@ -107,197 +192,241 @@ class _ScamAlertsScreenState extends State<ScamAlertsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: backgroundColor,
+
       appBar: AppBar(
-        title: const Text(
-          'Scam Alerts',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
+        elevation: 0,
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: Color(0xFF172033),
           ),
+          onPressed: () {
+            Navigator.pop(context);
+          },
         ),
-        actions: [
-          IconButton(
-            onPressed: () {
-              setState(() {
-                _loadAlerts();
-              });
-            },
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
-          ),
-        ],
-      ),
-      body: FutureBuilder<List<dynamic>>(
-        future: _alertsFuture,
-        builder: (context, snapshot) {
-          // ======================================================
-          // LOADING
-          // ======================================================
 
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-
-          // ======================================================
-          // ERROR
-          // ======================================================
-
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.error_outline,
-                      size: 60,
-                    ),
-                    const SizedBox(height: 15),
-                    const Text(
-                      'Unable to load scam alerts',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      snapshot.error.toString(),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 20),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          _loadAlerts();
-                        });
-                      },
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Try Again'),
-                    ),
-                  ],
-                ),
+        title: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: primaryBlue.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(12),
               ),
-            );
-          }
+              child: const Icon(
+                Icons.notifications_active_rounded,
+                color: primaryBlue,
+                size: 21,
+              ),
+            ),
 
-          // ======================================================
-          // GET ALERT DATA
-          // ======================================================
+            const SizedBox(width: 12),
 
-          final alerts = snapshot.data ?? [];
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Scam Alerts',
+                  style: TextStyle(
+                    color: Color(0xFF172033),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  'Latest verified warnings',
+                  style: TextStyle(
+                    color: Color(0xFF7A8497),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
 
-          // ======================================================
-          // EMPTY
-          // ======================================================
+      body: SafeArea(
+        child: FutureBuilder<List<dynamic>>(
+          future: _alertsFuture,
 
-          if (alerts.isEmpty) {
+          builder: (context, snapshot) {
+            // ==================================================
+            // LOADING
+            // ==================================================
+
+            if (snapshot.connectionState ==
+                ConnectionState.waiting) {
+              return const Center(
+                child: CircularProgressIndicator(
+                  color: primaryBlue,
+                ),
+              );
+            }
+
+            // ==================================================
+            // ERROR
+            // ==================================================
+
+            if (snapshot.hasError) {
+              return _buildErrorState();
+            }
+
+            // ==================================================
+            // DATA
+            // ==================================================
+
+            final List<dynamic> alerts =
+                snapshot.data ?? [];
+
+            if (alerts.isEmpty) {
+              return _buildEmptyState();
+            }
+
             return RefreshIndicator(
-              onRefresh: _refresh,
+              color: primaryBlue,
+              onRefresh: _refreshAlerts,
+
               child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  SizedBox(height: 150),
-                  Icon(
-                    Icons.notifications_none,
-                    size: 70,
+                physics:
+                    const AlwaysScrollableScrollPhysics(),
+
+                padding: const EdgeInsets.fromLTRB(
+                  18,
+                  18,
+                  18,
+                  30,
+                ),
+
+                children: [
+                  // ==========================================
+                  // HEADER
+                  // ==========================================
+
+                  _buildHeader(alerts.length),
+
+                  const SizedBox(height: 20),
+
+                  // ==========================================
+                  // ALERT LIST
+                  // ==========================================
+
+                  ...alerts.map(
+                    (item) {
+                      final Map<String, dynamic> alert =
+                          Map<String, dynamic>.from(item);
+
+                      return Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: 14),
+                        child: _buildAlertCard(alert),
+                      );
+                    },
                   ),
-                  SizedBox(height: 15),
-                  Center(
-                    child: Text(
-                      'No scam alerts available.',
-                      style: TextStyle(
-                        fontSize: 18,
-                      ),
-                    ),
-                  ),
+
+                  const SizedBox(height: 8),
+
+                  // ==========================================
+                  // FOOTER
+                  // ==========================================
+
+                  _buildFooter(),
                 ],
               ),
             );
-          }
+          },
+        ),
+      ),
+    );
+  }
 
-          // ======================================================
-          // ALERT LIST
-          // ======================================================
+  // ============================================================
+  // HEADER
+  // ============================================================
 
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              itemCount: alerts.length,
-              itemBuilder: (context, index) {
-                final rawAlert = alerts[index];
+  Widget _buildHeader(int alertCount) {
+    return Container(
+      padding: const EdgeInsets.all(22),
 
-                if (rawAlert is! Map) {
-                  return const SizedBox.shrink();
-                }
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFF2563EB),
+            Color(0xFF1D4ED8),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
 
-                final alert = Map<String, dynamic>.from(rawAlert);
+        borderRadius: BorderRadius.circular(24),
 
-                final int reportId =
-                    int.tryParse(
-                      alert['id']?.toString() ?? '0',
-                    ) ??
-                    0;
+        boxShadow: [
+          BoxShadow(
+            color: primaryBlue.withValues(alpha: 0.18),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
 
-                final String title =
-                    alert['title']?.toString() ??
-                    'Unknown Scam';
+      child: Row(
+        children: [
+          Container(
+            width: 58,
+            height: 58,
 
-                final String description =
-                    alert['description']?.toString() ??
-                    '';
-
-                final String category =
-                    alert['category_name']?.toString() ??
-                    'General';
-
-                final int riskScore =
-                    int.tryParse(
-                      alert['risk_score']?.toString() ?? '0',
-                    ) ??
-                    0;
-
-                final String riskLevel =
-                    _getRiskLevel(riskScore);
-
-                final String city =
-                    alert['city']?.toString() ?? '';
-
-                final String state =
-                    alert['state']?.toString() ?? '';
-
-                String location = '';
-
-                if (city.isNotEmpty && state.isNotEmpty) {
-                  location = '$city, $state';
-                } else if (city.isNotEmpty) {
-                  location = city;
-                } else if (state.isNotEmpty) {
-                  location = state;
-                }
-
-                final String createdAt =
-                    alert['created_at']?.toString() ?? '';
-
-                return _buildAlertCard(
-                  reportId: reportId,
-                  title: title,
-                  description: description,
-                  category: category,
-                  riskScore: riskScore,
-                  riskLevel: riskLevel,
-                  location: location,
-                  createdAt: createdAt,
-                );
-              },
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(18),
             ),
-          );
-        },
+
+            child: const Icon(
+              Icons.shield_rounded,
+              color: Colors.white,
+              size: 31,
+            ),
+          ),
+
+          const SizedBox(width: 16),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment:
+                  CrossAxisAlignment.start,
+
+              children: [
+                const Text(
+                  'Stay informed. Stay protected.',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+
+                const SizedBox(height: 6),
+
+                Text(
+                  '$alertCount recent scam '
+                  '${alertCount == 1 ? 'alert' : 'alerts'} '
+                  'from ScamShield.',
+                  style: TextStyle(
+                    color: Colors.white
+                        .withValues(alpha: 0.82),
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -306,196 +435,569 @@ class _ScamAlertsScreenState extends State<ScamAlertsScreen> {
   // ALERT CARD
   // ============================================================
 
-  Widget _buildAlertCard({
-    required int reportId,
-    required String title,
-    required String description,
-    required String category,
-    required int riskScore,
-    required String riskLevel,
-    required String location,
-    required String createdAt,
-  }) {
-    final bool highRisk = riskScore >= 50;
-    final Color riskColor = _getRiskColor(riskScore);
+  Widget _buildAlertCard(
+    Map<String, dynamic> alert,
+  ) {
+    final String title =
+        alert['title']?.toString() ??
+            'Scam Alert';
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 15),
-      elevation: 3,
-      child: InkWell(
-        onTap: () {
-          _openReportDetails(reportId);
-        },
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ==================================================
-              // TITLE
-              // ==================================================
+    final String description =
+        alert['description']?.toString() ??
+            'No additional information available.';
 
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    highRisk
-                        ? Icons.warning_rounded
-                        : Icons.warning_amber_rounded,
-                    size: 38,
+    final String category =
+        alert['category_name']?.toString() ??
+            alert['category']?.toString() ??
+            'Scam';
+
+    final int riskScore =
+        int.tryParse(
+              alert['risk_score']?.toString() ?? '0',
+            ) ??
+            0;
+
+    final String riskLevel =
+        _getRiskLevel(riskScore);
+
+    final Color riskColor =
+        _getRiskColor(riskLevel);
+
+    final IconData riskIcon =
+        _getRiskIcon(riskLevel);
+
+    final String location =
+        _getLocation(alert);
+
+    final String date =
+        _formatDate(
+          alert['created_at'],
+        );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+
+        border: Border.all(
+          color: const Color(0xFFE5EAF2),
+        ),
+
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.035),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+
+        child: Column(
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
+
+          children: [
+            // ==========================================
+            // TOP ROW
+            // ==========================================
+
+            Row(
+              crossAxisAlignment:
+                  CrossAxisAlignment.start,
+
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+
+                  decoration: BoxDecoration(
+                    color:
+                        riskColor.withValues(alpha: 0.10),
+                    borderRadius:
+                        BorderRadius.circular(14),
+                  ),
+
+                  child: Icon(
+                    riskIcon,
                     color: riskColor,
+                    size: 24,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const Icon(
-                    Icons.arrow_forward_ios,
-                    size: 16,
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 12),
-
-              // ==================================================
-              // DESCRIPTION
-              // ==================================================
-
-              Text(
-                description.isEmpty
-                    ? 'No description provided.'
-                    : description,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.grey,
                 ),
-              ),
 
-              const SizedBox(height: 12),
+                const SizedBox(width: 12),
 
-              // ==================================================
-              // CATEGORY + RISK
-              // ==================================================
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
 
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Chip(
-                    avatar: const Icon(
-                      Icons.category,
-                      size: 18,
-                    ),
-                    label: Text(category),
-                  ),
-                  Chip(
-                    avatar: Icon(
-                      Icons.warning,
-                      size: 18,
-                      color: riskColor,
-                    ),
-                    label: Text(
-                      'Risk: $riskScore/100 • $riskLevel',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: riskColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow:
+                            TextOverflow.ellipsis,
 
-              // ==================================================
-              // LOCATION
-              // ==================================================
-
-              if (location.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        location,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-
-              // ==================================================
-              // DATE
-              // ==================================================
-
-              if (createdAt.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.access_time,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        createdAt,
-                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Colors.grey,
+                          color: Color(0xFF172033),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
                         ),
                       ),
-                    ),
-                  ],
+
+                      const SizedBox(height: 5),
+
+                      Text(
+                        date,
+                        style: const TextStyle(
+                          color: Color(0xFF8A94A6),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(width: 8),
+
+                // ONLY THIS ARROW OPENS DETAILS
+                IconButton(
+                  tooltip: 'View report',
+                  onPressed: () {
+                    _openReportDetails(alert);
+                  },
+
+                  icon: const Icon(
+                    Icons.chevron_right_rounded,
+                    color: primaryBlue,
+                    size: 30,
+                  ),
                 ),
               ],
+            ),
 
-              const SizedBox(height: 10),
+            const SizedBox(height: 16),
 
-              // ==================================================
-              // VERIFIED STATUS
-              // ==================================================
+            // ==========================================
+            // RISK BADGE
+            // ==========================================
 
-              const Row(
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 11,
+                vertical: 7,
+              ),
+
+              decoration: BoxDecoration(
+                color:
+                    riskColor.withValues(alpha: 0.09),
+                borderRadius:
+                    BorderRadius.circular(10),
+              ),
+
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.verified,
-                    size: 18,
-                    color: Colors.green,
+                    riskIcon,
+                    color: riskColor,
+                    size: 15,
                   ),
-                  SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Verified Scam Alert',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                      ),
+
+                  const SizedBox(width: 6),
+
+                  Text(
+                    '$riskLevel Risk',
+                    style: TextStyle(
+                      color: riskColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
+
+                  const SizedBox(width: 7),
+
+                  Container(
+                    width: 4,
+                    height: 4,
+
+                    decoration: BoxDecoration(
+                      color: riskColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+
+                  const SizedBox(width: 7),
+
                   Text(
-                    'View Details',
+                    'Score $riskScore',
                     style: TextStyle(
+                      color: riskColor,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // ==========================================
+            // DESCRIPTION
+            // ==========================================
+
+            Text(
+              description,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+
+              style: const TextStyle(
+                color: Color(0xFF5F6B7C),
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // ==========================================
+            // CATEGORY + LOCATION
+            // ==========================================
+
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+
+              children: [
+                _buildInfoChip(
+                  icon: Icons.category_outlined,
+                  text: category,
+                ),
+
+                if (location != 'Location unavailable')
+                  _buildInfoChip(
+                    icon: Icons.location_on_outlined,
+                    text: location,
+                  ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            // ==========================================
+            // VERIFIED LABEL
+            // ==========================================
+
+            Row(
+              children: [
+                Container(
+                  width: 25,
+                  height: 25,
+
+                  decoration: BoxDecoration(
+                    color: Colors.green
+                        .withValues(alpha: 0.10),
+                    shape: BoxShape.circle,
+                  ),
+
+                  child: const Icon(
+                    Icons.verified_rounded,
+                    color: Colors.green,
+                    size: 15,
+                  ),
+                ),
+
+                const SizedBox(width: 8),
+
+                const Text(
+                  'Verified ScamShield Alert',
+                  style: TextStyle(
+                    color: Color(0xFF657084),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+
+                const Spacer(),
+
+                const Icon(
+                  Icons.arrow_forward_rounded,
+                  color: Color(0xFFB2BAC8),
+                  size: 17,
+                ),
+              ],
+            ),
+          ],
         ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // INFO CHIP
+  // ============================================================
+
+  Widget _buildInfoChip({
+    required IconData icon,
+    required String text,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 7,
+      ),
+
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F7FB),
+        borderRadius: BorderRadius.circular(9),
+      ),
+
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+
+        children: [
+          Icon(
+            icon,
+            size: 14,
+            color: const Color(0xFF68758A),
+          ),
+
+          const SizedBox(width: 5),
+
+          ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: 180),
+
+            child: Text(
+              text,
+              overflow: TextOverflow.ellipsis,
+
+              style: const TextStyle(
+                color: Color(0xFF68758A),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // EMPTY STATE
+  // ============================================================
+
+  Widget _buildEmptyState() {
+    return RefreshIndicator(
+      color: primaryBlue,
+      onRefresh: _refreshAlerts,
+
+      child: ListView(
+        physics:
+            const AlwaysScrollableScrollPhysics(),
+
+        padding: const EdgeInsets.all(24),
+
+        children: [
+          const SizedBox(height: 110),
+
+          Container(
+            width: 90,
+            height: 90,
+
+            decoration: BoxDecoration(
+              color:
+                  primaryBlue.withValues(alpha: 0.09),
+              shape: BoxShape.circle,
+            ),
+
+            child: const Icon(
+              Icons.notifications_none_rounded,
+              color: primaryBlue,
+              size: 45,
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          const Text(
+            'No Scam Alerts',
+            textAlign: TextAlign.center,
+
+            style: TextStyle(
+              color: Color(0xFF172033),
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          const Text(
+            'There are no recent verified scam alerts right now.',
+            textAlign: TextAlign.center,
+
+            style: TextStyle(
+              color: Color(0xFF7A8497),
+              fontSize: 14,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // ERROR STATE
+  // ============================================================
+
+  Widget _buildErrorState() {
+    return RefreshIndicator(
+      color: primaryBlue,
+      onRefresh: _refreshAlerts,
+
+      child: ListView(
+        physics:
+            const AlwaysScrollableScrollPhysics(),
+
+        padding: const EdgeInsets.all(24),
+
+        children: [
+          const SizedBox(height: 100),
+
+          Container(
+            width: 90,
+            height: 90,
+
+            decoration: BoxDecoration(
+              color: Colors.red
+                  .withValues(alpha: 0.09),
+              shape: BoxShape.circle,
+            ),
+
+            child: const Icon(
+              Icons.cloud_off_rounded,
+              color: Colors.red,
+              size: 42,
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          const Text(
+            'Unable to Load Alerts',
+            textAlign: TextAlign.center,
+
+            style: TextStyle(
+              color: Color(0xFF172033),
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          const Text(
+            'We could not retrieve the latest scam alerts. '
+            'Pull down to try again.',
+            textAlign: TextAlign.center,
+
+            style: TextStyle(
+              color: Color(0xFF7A8497),
+              fontSize: 14,
+              height: 1.5,
+            ),
+          ),
+
+          const SizedBox(height: 22),
+
+          Center(
+            child: FilledButton.icon(
+              onPressed: _refreshAlerts,
+
+              icon: const Icon(
+                Icons.refresh_rounded,
+              ),
+
+              label: const Text(
+                'Try Again',
+              ),
+
+              style: FilledButton.styleFrom(
+                backgroundColor: primaryBlue,
+                foregroundColor: Colors.white,
+
+                padding:
+                    const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 13,
+                ),
+
+                shape:
+                    RoundedRectangleBorder(
+                  borderRadius:
+                      BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // FOOTER
+  // ============================================================
+
+  Widget _buildFooter() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+
+      decoration: BoxDecoration(
+        color: primaryBlue.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: primaryBlue.withValues(alpha: 0.10),
+        ),
+      ),
+
+      child: Row(
+        crossAxisAlignment:
+            CrossAxisAlignment.start,
+
+        children: [
+          const Icon(
+            Icons.security_rounded,
+            color: primaryBlue,
+            size: 21,
+          ),
+
+          const SizedBox(width: 10),
+
+          Expanded(
+            child: Text(
+              'ScamShield alerts help you stay aware of '
+              'verified scam activity. Always verify '
+              'unexpected messages, calls and payment requests.',
+              style: TextStyle(
+                color: const Color(0xFF526078)
+                    .withValues(alpha: 0.95),
+                fontSize: 11.5,
+                height: 1.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
